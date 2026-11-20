@@ -11,12 +11,21 @@ export interface NotifyConfig {
   /** One or more chat ids, comma-separated. */
   TELEGRAM_CHAT_ID?: string;
 
-  // Email via Resend (https://resend.com)
-  RESEND_API_KEY?: string;
-  /** e.g. "Сайт <booking@raimondaconsulting.com>" — domain must be verified in Resend. */
-  EMAIL_FROM?: string;
+  // Email: through SMTP (e.g. Gmail with an app password) or Resend (https://resend.com). SMTP wins if both are set.
   /** Comma-separated recipients. */
   EMAIL_TO?: string;
+  /** SMTP login, e.g. you@gmail.com. Gmail needs 2-step verification + an app password. */
+  SMTP_USER?: string;
+  SMTP_PASS?: string;
+  /** Defaults: smtp.gmail.com, 465 (TLS). */
+  SMTP_HOST?: string;
+  SMTP_PORT?: string;
+  RESEND_API_KEY?: string;
+  /**
+   * Sender. Resend: required, e.g. "Сайт <booking@raimondaconsulting.com>" (domain verified in Resend).
+   * SMTP: optional display name + address; defaults to "Сайт Raimonda <SMTP_USER>" (Gmail sends as SMTP_USER anyway).
+   */
+  EMAIL_FROM?: string;
 
   // SMS via Twilio
   TWILIO_ACCOUNT_SID?: string;
@@ -49,10 +58,28 @@ export function formatWhen(iso: string): string {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export async function sendNotifications(env: NotifyConfig, b: BookingRequest): Promise<NotifyResult[]> {
+/** An email ready to send. */
+export interface MailMessage {
+  from: string;
+  to: string[];
+  replyTo: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+/**
+ * Sends one email over SMTP. Supplied by the caller (the Cloud Function uses nodemailer), so this
+ * shared file has no mail-library dependency.
+ */
+export type SmtpSender = (env: NotifyConfig, msg: MailMessage) => Promise<void>;
+
+export async function sendNotifications(env: NotifyConfig, b: BookingRequest, smtp?: SmtpSender): Promise<NotifyResult[]> {
   const jobs: Promise<NotifyResult>[] = [];
   if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) jobs.push(run('telegram', () => telegram(env, b)));
-  if (env.RESEND_API_KEY && env.EMAIL_FROM && env.EMAIL_TO) jobs.push(run('email', () => email(env, b)));
+  const useSmtp = !!(smtp && env.SMTP_USER && env.SMTP_PASS);
+  if (env.EMAIL_TO && (useSmtp || (env.RESEND_API_KEY && env.EMAIL_FROM))) {
+    jobs.push(run('email', () => email(env, b, useSmtp ? smtp : undefined)));
+  }
   if (env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM && env.SMS_TO) jobs.push(run('sms', () => sms(env, b)));
   return Promise.all(jobs);
 }
@@ -90,8 +117,8 @@ async function telegram(env: NotifyConfig, b: BookingRequest): Promise<void> {
   }
 }
 
-// ---------- Email (Resend) ----------
-async function email(env: NotifyConfig, b: BookingRequest): Promise<void> {
+// ---------- Email (SMTP or Resend) ----------
+async function email(env: NotifyConfig, b: BookingRequest, smtp?: SmtpSender): Promise<void> {
   const when = formatWhen(b.preferred_at);
   const rows: [string, string][] = [
     ['Имя', b.name],
@@ -106,18 +133,17 @@ async function email(env: NotifyConfig, b: BookingRequest): Promise<void> {
     rows.map(([k, v]) => `<tr><td style="color:#666">${k}</td><td><b>${esc(v)}</b></td></tr>`).join('') +
     `</table><p style="font-family:Arial,sans-serif;font-size:12px;color:#999">Ответьте на это письмо, чтобы написать клиенту.</p>`;
   const text = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+  const subject = `Заявка: ${b.name} — ${when}`;
 
+  if (smtp) {
+    const from = env.EMAIL_FROM || `Сайт Raimonda <${env.SMTP_USER}>`;
+    await smtp(env, { from, to: list(env.EMAIL_TO), replyTo: b.email, subject, html, text });
+    return;
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: env.EMAIL_FROM,
-      to: list(env.EMAIL_TO),
-      reply_to: b.email,
-      subject: `Заявка: ${b.name} — ${when}`,
-      html,
-      text,
-    }),
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: list(env.EMAIL_TO), reply_to: b.email, subject, html, text }),
   });
   await ensureOk(res, 'Resend');
 }

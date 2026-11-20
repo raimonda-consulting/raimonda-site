@@ -16,7 +16,7 @@ Replacement for the Lovable / Supabase site. Same content and design, plus:
 content/articles/        blog articles, one Markdown file each (built into the app at build time)
 src/app/                 Angular app (content/, pages/, booking/, core/, layout/, shared/)
 shared/booking.ts        validation + types used by BOTH the form and the API
-server/notify.ts         Telegram / Email (Resend) / SMS (Twilio) senders
+server/notify.ts         Telegram / Email (Gmail SMTP or Resend) / SMS (Twilio) senders
 firebase/                Firebase project: functions/, firestore.rules, firestore.indexes.json
 functions/_middleware.ts Cloudflare Pages: adds noindex on *.pages.dev
 .github/workflows/       deploy.yml (on every push), import-assets.yml (one-off)
@@ -74,6 +74,9 @@ rather click through them yourself.
 5. Check the function URL it prints: `https://europe-central2-<project>.cloudfunctions.net/booking`.
 
 ## 2. One-time setup: notifications
+
+**Easiest:** `npm run setup -- -Step notify` walks through Telegram and email (Resend), sends a test message on
+each channel, stores the settings in the secret and redeploys. Re-run it to change recipients. The manual way:
 
 Put the channels you want into `firebase/notify-config.json`:
 

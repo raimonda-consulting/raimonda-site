@@ -17,6 +17,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { BookingRequest, BookingResponse, validateBooking } from '../../../shared/booking';
 import { NotifyConfig, sendNotifications } from '../../../server/notify';
 import { LimitName, RateDoc, Window, WindowCheck, checkWindow, clientIp, expiryFor } from './rate-limit';
+import { sendSmtp } from './smtp';
 
 initializeApp();
 const db = getFirestore();
@@ -161,7 +162,7 @@ export const booking = onRequest(
     }
 
     // Booking is saved. Notify before responding (CPU is throttled after the response on Cloud Run).
-    const results = await sendNotifications(config, b);
+    const results = await sendNotifications(config, b, sendSmtp);
     results.filter((r) => !r.ok).forEach((r) => logger.error(`notify ${r.channel} failed`, r.error));
     const summary = results.map((r) => `${r.channel}:${r.ok ? 'ok' : 'fail'}`).join(',') || 'none';
     await ref.update({ notifyStatus: summary }).catch((e) => logger.warn('notifyStatus update failed', e));

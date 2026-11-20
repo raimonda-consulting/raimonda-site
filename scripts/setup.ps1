@@ -252,22 +252,34 @@ function Step-Firebase {
     }
 
     if (Confirm 'Deploy the booking API now? (3-5 min; the first time it asks about image cleanup: answer Yes, 1 day)') {
-      # A dropped connection makes the CLI retry a create that already went through ("409 already exists").
-      # Each run skips what's done, so retrying a few times gets through.
-      for ($try = 1; $true; $try++) {
-        Fb deploy --only functions,firestore --project $id
-        if (-not $LASTEXITCODE) { break }
-        if ($try -ge 3) { throw 'Deploy failed. Read the error above; re-running this step is safe.' }
-        Warn "Deploy attempt $try failed; retrying (a half-finished create shows up as '409 already exists')..."
-        Start-Sleep 20
-      }
-      # If the function was created by an interrupted attempt, the CLI never made it public. Idempotent.
-      if (Has gcloud) {
-        Run gcloud functions add-invoker-policy-binding booking --region $Region --member=allUsers --project $id --format=none
-      }
-      Ok "Booking API live: https://$Region-$id.cloudfunctions.net/booking"
+      Deploy-Api $id
     }
   } finally { Pop-Location }
+}
+
+# Deploys functions + Firestore config from the firebase/ folder (caller must be in it).
+function Deploy-Api([string]$id) {
+  # A dropped connection makes the CLI retry a create that already went through ("409 already exists").
+  # Each run skips what's done, so retrying a few times gets through.
+  for ($try = 1; $true; $try++) {
+    Fb deploy --only functions,firestore --project $id
+    if (-not $LASTEXITCODE) { break }
+    if ($try -ge 3) { throw 'Deploy failed. Read the error above; re-running this step is safe.' }
+    Warn "Deploy attempt $try failed; retrying (a half-finished create shows up as '409 already exists')..."
+    Start-Sleep 20
+  }
+  if (Has gcloud) {
+    # If the function was created by an interrupted attempt, the CLI never made it public. Idempotent.
+    Run gcloud functions add-invoker-policy-binding booking --region $Region --member=allUsers --project $id --format=none
+    # The function is pinned to one secret version; make sure that's the newest (a deploy may skip it as unchanged).
+    $latest = (Capture gcloud secrets versions list BOOKING_NOTIFY_CONFIG --project $id '--filter=state:ENABLED' '--sort-by=~createTime' '--limit=1' '--format=value(name)').Out.Trim()
+    $bound = (Capture gcloud run services describe booking --region $Region --project $id '--format=value(spec.template.spec.containers[0].env)').Out
+    if ($latest -and $bound -notmatch "'key': '$latest'") {
+      Info "Pointing the function at secret version $latest..."
+      Run gcloud run services update booking --region $Region --project $id "--update-secrets=BOOKING_NOTIFY_CONFIG=BOOKING_NOTIFY_CONFIG:$latest" --quiet
+    }
+  }
+  Ok "Booking API live: https://$Region-$id.cloudfunctions.net/booking"
 }
 
 function Step-Ci {
@@ -388,50 +400,133 @@ function Step-Deploy {
 }
 
 function Step-Notify {
-  Title 'Booking notifications (Telegram)'
+  Title 'Booking notifications: Telegram + email'
   $id = Get-ProjectId
-  $file = 'firebase/notify-config.json'
+  $file = 'firebase/notify-config.json'   # git-ignored; the source for the BOOKING_NOTIFY_CONFIG secret
   $cfg = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
   if (-not $cfg) { $cfg = @{} }
-  Info '1. In Telegram open @BotFather -> /newbot -> copy the token.'
-  Info '2. From the phone that should get bookings, send any message to the new bot.'
-  $token = Read-Secret 'Bot token (hidden)'
-  $me = try { Invoke-RestMethod "https://api.telegram.org/bot$token/getMe" } catch { $null }
-  if (-not $me.ok) { throw 'Telegram rejected that token.' }
-  Ok "Bot @$($me.result.username)"
-  $chats = @()
-  while (-not $chats) {
-    $u = Invoke-RestMethod "https://api.telegram.org/bot$token/getUpdates"
-    $chats = @($u.result | ForEach-Object { $_.message.chat } | Where-Object { $_ } | Sort-Object id -Unique)
-    if (-not $chats) { Pause-For "Send a message to @$($me.result.username) in Telegram" }
+  $changed = $false
+
+  # ---- Telegram
+  $hasTg = $cfg['TELEGRAM_BOT_TOKEN'] -and $cfg['TELEGRAM_CHAT_ID']
+  if ($(if ($hasTg) { Confirm 'Telegram is set up. Change it?' $false } else { Confirm 'Set up Telegram alerts?' })) {
+    Info '1. In Telegram open @BotFather -> /newbot -> copy the token.'
+    Info '2. From the phone that should get bookings, send any message to the new bot.'
+    $token = Read-Secret 'Bot token (hidden)'
+    $me = try { Invoke-RestMethod "https://api.telegram.org/bot$token/getMe" } catch { $null }
+    if (-not $me.ok) { throw 'Telegram rejected that token.' }
+    Ok "Bot @$($me.result.username)"
+    $chats = @()
+    while (-not $chats) {
+      $u = Invoke-RestMethod "https://api.telegram.org/bot$token/getUpdates"
+      $chats = @($u.result | ForEach-Object { $_.message.chat } | Where-Object { $_ } | Sort-Object id -Unique)
+      if (-not $chats) { Pause-For "Send a message to @$($me.result.username) in Telegram" }
+    }
+    $chat = $chats[0]
+    if ($chats.Count -gt 1) {
+      for ($i = 0; $i -lt $chats.Count; $i++) { Info "  $($i + 1)) $($chats[$i].first_name) $($chats[$i].last_name) $($chats[$i].title) ($($chats[$i].id))" }
+      $chat = $chats[[int](Ask 'Who should get the bookings?' '1') - 1]
+    }
+    Invoke-RestMethod "https://api.telegram.org/bot$token/sendMessage" -Method Post `
+      -Body @{ chat_id = $chat.id; text = 'Сайт подключён: сюда будут приходить записи на консультацию.' } | Out-Null
+    Ok 'Test message sent to that chat'
+    $cfg['TELEGRAM_BOT_TOKEN'] = $token
+    $cfg['TELEGRAM_CHAT_ID'] = "$($chat.id)"
+    $changed = $true
   }
-  $chat = $chats[0]
-  if ($chats.Count -gt 1) {
-    for ($i = 0; $i -lt $chats.Count; $i++) { Info "  $($i + 1)) $($chats[$i].first_name) $($chats[$i].last_name) $($chats[$i].title) ($($chats[$i].id))" }
-    $chat = $chats[[int](Ask 'Who should get the bookings?' '1') - 1]
-  }
-  $cfg['TELEGRAM_BOT_TOKEN'] = $token
-  $cfg['TELEGRAM_CHAT_ID'] = "$($chat.id)"
+
+  # ---- Email: Gmail (SMTP) or Resend
+  $hasMail = $cfg['EMAIL_TO'] -and (($cfg['SMTP_USER'] -and $cfg['SMTP_PASS']) -or ($cfg['RESEND_API_KEY'] -and $cfg['EMAIL_FROM']))
+  $setMail = if ($hasMail) { Confirm "Email is set up (to $($cfg['EMAIL_TO'])). Change it?" $false } else { Confirm 'Set up email alerts?' }
+  $via = if ($setMail) { Ask 'Send email through: 1) Gmail  2) Resend (needs a verified domain)' '1' } else { '' }
+  if ($via -eq '1') {
+    Info 'Gmail sends the alerts from your Gmail address to any recipient. It needs an app password:'
+    Info '  Google account -> Security -> 2-Step Verification on -> App passwords -> create "raimonda-site".'
+    Open-Url 'https://myaccount.google.com/apppasswords'
+    $user = Ask 'Gmail address that sends the alerts' ($cfg['SMTP_USER'] ?? '')
+    $to = Ask 'Send bookings to (comma-separated)' ($cfg['EMAIL_TO'] ?? $user)
+    if (-not $user -or -not $to) { throw 'Gmail address and recipient are needed.' }
+    while ($true) {
+      $pass = (Read-Secret 'App password (hidden, 16 letters; spaces are fine)') -replace '\s', ''
+      # Test with the same library the function uses. Credentials go through env vars, not the command line.
+      $env:SMTP_USER = $user; $env:SMTP_PASS = $pass; $env:EMAIL_TO = $to
+      try {
+        # Antivirus mail scanning (e.g. Avast) re-signs TLS; let Node trust its root if present.
+        $avast = 'C:\ProgramData\Avast Software\Avast\wscert.pem'
+        if (-not $env:NODE_EXTRA_CA_CERTS -and (Test-Path $avast)) { $env:NODE_EXTRA_CA_CERTS = $avast }
+        $r = Capture node scripts/send-test-email.mjs
+      } finally { Remove-Item Env:SMTP_PASS, Env:SMTP_USER, Env:EMAIL_TO -ErrorAction SilentlyContinue }
+      if ($r.Ok) { Ok "Test email sent to $to (check spam the first time)"; break }
+      if ($r.Out -match 'certificate') {
+        # Antivirus mail scanning (Avast Mail Shield) replaces Gmail's TLS certificate on this PC, so the login
+        # can't be tested from here. The Cloud Function connects directly, so this doesn't affect it.
+        Warn "Can't reach Gmail securely from this PC (antivirus mail scanning replaces its certificate: $($r.Out.Trim()))."
+        Info '   The booking function is not affected. Pause the antivirus mail shield and try again, or save'
+        Info '   now and check with a test booking after the deploy.'
+        if (Confirm 'Save without testing from this PC?') { Warn 'Saved untested: send a test booking after the deploy.'; break }
+        continue
+      }
+      Warn "Gmail refused: $($r.Out.Trim())"
+      Info '   Usual causes: a normal password instead of an app password, a typo, or 2-step verification off.'
+      if (-not (Confirm 'Try again?')) { throw 'Email not set up.' }
+    }
+    $cfg['SMTP_USER'] = $user
+    $cfg['SMTP_PASS'] = $pass
+    $cfg['EMAIL_TO'] = $to
+    $cfg.Remove('EMAIL_FROM')   # Gmail sends as SMTP_USER; the function adds the display name
+    $changed = $true
+  } elseif ($via -eq '2') {
+    Info '1. Sign up at resend.com. Domains -> Add domain -> raimondaconsulting.com (region: EU).'
+    Info '2. Add the DNS records it shows at the domain registrar, then click Verify (minutes to hours).'
+    Info '   They only add email records: the website itself is not affected.'
+    Info '3. API Keys -> Create: permission "Sending access", domain raimondaconsulting.com.'
+    Open-Url 'https://resend.com/domains'
+    $from = Ask 'Sender' ($cfg['EMAIL_FROM'] ?? 'Сайт Raimonda <booking@raimondaconsulting.com>')
+    $to = Ask 'Send bookings to (comma-separated)' ($cfg['EMAIL_TO'] ?? '')
+    if (-not $to) { throw 'No recipient given.' }
+    while ($true) {
+      $key = Read-Secret 'Resend API key (hidden, starts with re_)'
+      # A real test email: proves the key, the verified domain and the recipient in one go.
+      $mail = @{ from = $from; to = @($to -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                 subject = 'Тест: уведомления о заявках'; text = 'Сайт подключён: сюда будут приходить заявки на консультацию.' }
+      try {
+        Invoke-RestMethod 'https://api.resend.com/emails' -Method Post -Headers @{ Authorization = "Bearer $key" } `
+          -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($mail | ConvertTo-Json))) | Out-Null
+        Ok "Test email sent to $to"; break
+      } catch {
+        $msg = $_.ErrorDetails.Message ?? $_.Exception.Message
+        Warn "Resend refused: $msg"
+        Info '   Usual causes: the domain is not verified yet, or the key is wrong / not for this domain.'
+        if (-not (Confirm 'Try another key (or the same one once the domain is verified)?')) { throw 'Email not set up.' }
+      }
+    }
+    $cfg['RESEND_API_KEY'] = $key
+    $cfg['EMAIL_FROM'] = $from
+    $cfg['EMAIL_TO'] = $to
+    $cfg.Remove('SMTP_USER'); $cfg.Remove('SMTP_PASS')   # SMTP would win over Resend
+    $changed = $true
+  } elseif ($setMail) { throw "Pick 1 or 2." }
+
+  if (-not $changed) { Ok 'Nothing changed.'; return }
   if (-not $cfg['IP_SALT']) { $cfg['IP_SALT'] = [guid]::NewGuid().ToString('N') }
-  $cfg | ConvertTo-Json | Set-Content $file   # git-ignored
-  Ok "Saved to $file (git-ignored). Email (Resend) and SMS (Twilio) keys go in the same file: README section 2."
+  $cfg | ConvertTo-Json | Set-Content $file -Encoding utf8NoBOM
+  Ok "Saved to $file (git-ignored)"
+
   Push-Location firebase
   try {
     Fb functions:secrets:set BOOKING_NOTIFY_CONFIG --data-file notify-config.json --project $id --force
     if ($LASTEXITCODE) { throw 'Setting the secret failed' }
-    Info 'Redeploying the function so it picks up the new secret...'
-    Fb deploy --only functions --project $id
-    if ($LASTEXITCODE) { throw 'Deploy failed' }
+    Info 'Redeploying so the function picks up the new settings...'
+    Deploy-Api $id
   } finally { Pop-Location }
-  Invoke-RestMethod "https://api.telegram.org/bot$token/sendMessage" -Method Post -Body @{ chat_id = $chat.id; text = 'Сайт подключён: сюда будут приходить записи на консультацию.' } | Out-Null
-  Ok 'Done. A test message was sent to that chat.'
+  Ok 'Done. New bookings now notify the channels above (each booking records the result in notifyStatus).'
 }
 
 # ---------------------------------------------------------------- main
 try {
   switch ($Step) {
     'all' { Step-Tools; Step-Firebase; Step-Ci; Step-Cloudflare; Step-Images; Step-Deploy
-            Info "`nOptional next: npm run setup -- -Step notify   (Telegram booking alerts)" }
+            Info "`nOptional next: npm run setup -- -Step notify   (Telegram + email booking alerts)" }
     'tools' { Step-Tools }
     'firebase' { Step-Firebase }
     'ci' { Step-Ci }
