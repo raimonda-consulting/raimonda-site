@@ -66,13 +66,15 @@ function Has($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
 # Run a native command; throw if it fails. Output goes to the console.
 function Run {
-  $exe, $rest = $args
+  # @(...): with exactly one argument "$exe, $rest = $args" makes $rest a string, and splatting a string
+  # passes only its first character.
+  $exe = $args[0]; $rest = @($args | Select-Object -Skip 1)
   & $exe @rest
   if ($LASTEXITCODE) { throw "'$exe $($rest -join ' ')' failed (exit $LASTEXITCODE)" }
 }
 # Run a native command and return its output (stdout+stderr) without throwing.
 function Capture {
-  $exe, $rest = $args
+  $exe = $args[0]; $rest = @($args | Select-Object -Skip 1)   # see Run
   $out = & $exe @rest 2>&1 | Out-String
   [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
 }
@@ -257,11 +259,23 @@ function Step-Firebase {
   } finally { Pop-Location }
 }
 
+# Waits while the booking function is mid-update: starting another one then fails with "409 unable to queue".
+function Wait-FunctionIdle([string]$id) {
+  if (-not (Has gcloud)) { return }
+  for ($i = 0; $i -lt 40; $i++) {
+    $s = (Capture gcloud functions describe booking --region $Region --project $id '--format=value(state)').Out.Trim()
+    if ($s -ne 'DEPLOYING') { return }
+    if ($i -eq 0) { Info 'The function is still updating; waiting for it to finish...' }
+    Start-Sleep 15
+  }
+}
+
 # Deploys functions + Firestore config from the firebase/ folder (caller must be in it).
 function Deploy-Api([string]$id) {
   # A dropped connection makes the CLI retry a create that already went through ("409 already exists").
   # Each run skips what's done, so retrying a few times gets through.
   for ($try = 1; $true; $try++) {
+    Wait-FunctionIdle $id
     Fb deploy --only functions,firestore --project $id
     if (-not $LASTEXITCODE) { break }
     if ($try -ge 3) { throw 'Deploy failed. Read the error above; re-running this step is safe.' }
@@ -269,6 +283,7 @@ function Deploy-Api([string]$id) {
     Start-Sleep 20
   }
   if (Has gcloud) {
+    Wait-FunctionIdle $id
     # If the function was created by an interrupted attempt, the CLI never made it public. Idempotent.
     Run gcloud functions add-invoker-policy-binding booking --region $Region --member=allUsers --project $id --format=none
     # The function is pinned to one secret version; make sure that's the newest (a deploy may skip it as unchanged).
@@ -446,6 +461,7 @@ function Step-Notify {
     $user = Ask 'Gmail address that sends the alerts' ($cfg['SMTP_USER'] ?? '')
     $to = Ask 'Send bookings to (comma-separated)' ($cfg['EMAIL_TO'] ?? $user)
     if (-not $user -or -not $to) { throw 'Gmail address and recipient are needed.' }
+    $mailOk = $false
     while ($true) {
       $pass = (Read-Secret 'App password (hidden, 16 letters; spaces are fine)') -replace '\s', ''
       # Test with the same library the function uses. Credentials go through env vars, not the command line.
@@ -456,25 +472,27 @@ function Step-Notify {
         if (-not $env:NODE_EXTRA_CA_CERTS -and (Test-Path $avast)) { $env:NODE_EXTRA_CA_CERTS = $avast }
         $r = Capture node scripts/send-test-email.mjs
       } finally { Remove-Item Env:SMTP_PASS, Env:SMTP_USER, Env:EMAIL_TO -ErrorAction SilentlyContinue }
-      if ($r.Ok) { Ok "Test email sent to $to (check spam the first time)"; break }
+      if ($r.Ok) { Ok "Test email sent to $to (check spam the first time)"; $mailOk = $true; break }
       if ($r.Out -match 'certificate') {
         # Antivirus mail scanning (Avast Mail Shield) replaces Gmail's TLS certificate on this PC, so the login
         # can't be tested from here. The Cloud Function connects directly, so this doesn't affect it.
         Warn "Can't reach Gmail securely from this PC (antivirus mail scanning replaces its certificate: $($r.Out.Trim()))."
         Info '   The booking function is not affected. Pause the antivirus mail shield and try again, or save'
         Info '   now and check with a test booking after the deploy.'
-        if (Confirm 'Save without testing from this PC?') { Warn 'Saved untested: send a test booking after the deploy.'; break }
+        if (Confirm 'Save without testing from this PC?') { Warn 'Saved untested: send a test booking after the deploy.'; $mailOk = $true; break }
         continue
       }
       Warn "Gmail refused: $($r.Out.Trim())"
       Info '   Usual causes: a normal password instead of an app password, a typo, or 2-step verification off.'
-      if (-not (Confirm 'Try again?')) { throw 'Email not set up.' }
+      if (-not (Confirm 'Try again?')) { Warn 'Email skipped; the other settings are still saved.'; break }
     }
+    if ($mailOk) {
     $cfg['SMTP_USER'] = $user
     $cfg['SMTP_PASS'] = $pass
     $cfg['EMAIL_TO'] = $to
     $cfg.Remove('EMAIL_FROM')   # Gmail sends as SMTP_USER; the function adds the display name
     $changed = $true
+    }
   } elseif ($via -eq '2') {
     Info '1. Sign up at resend.com. Domains -> Add domain -> raimondaconsulting.com (region: EU).'
     Info '2. Add the DNS records it shows at the domain registrar, then click Verify (minutes to hours).'
@@ -484,6 +502,7 @@ function Step-Notify {
     $from = Ask 'Sender' ($cfg['EMAIL_FROM'] ?? 'Сайт Raimonda <booking@raimondaconsulting.com>')
     $to = Ask 'Send bookings to (comma-separated)' ($cfg['EMAIL_TO'] ?? '')
     if (-not $to) { throw 'No recipient given.' }
+    $mailOk = $false
     while ($true) {
       $key = Read-Secret 'Resend API key (hidden, starts with re_)'
       # A real test email: proves the key, the verified domain and the recipient in one go.
@@ -492,19 +511,21 @@ function Step-Notify {
       try {
         Invoke-RestMethod 'https://api.resend.com/emails' -Method Post -Headers @{ Authorization = "Bearer $key" } `
           -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($mail | ConvertTo-Json))) | Out-Null
-        Ok "Test email sent to $to"; break
+        Ok "Test email sent to $to"; $mailOk = $true; break
       } catch {
         $msg = $_.ErrorDetails.Message ?? $_.Exception.Message
         Warn "Resend refused: $msg"
         Info '   Usual causes: the domain is not verified yet, or the key is wrong / not for this domain.'
-        if (-not (Confirm 'Try another key (or the same one once the domain is verified)?')) { throw 'Email not set up.' }
+        if (-not (Confirm 'Try another key (or the same one once the domain is verified)?')) { Warn 'Email skipped; the other settings are still saved.'; break }
       }
     }
+    if ($mailOk) {
     $cfg['RESEND_API_KEY'] = $key
     $cfg['EMAIL_FROM'] = $from
     $cfg['EMAIL_TO'] = $to
     $cfg.Remove('SMTP_USER'); $cfg.Remove('SMTP_PASS')   # SMTP would win over Resend
     $changed = $true
+    }
   } elseif ($setMail) { throw "Pick 1 or 2." }
 
   if (-not $changed) { Ok 'Nothing changed.'; return }
@@ -514,8 +535,16 @@ function Step-Notify {
 
   Push-Location firebase
   try {
+    $before = (Capture gcloud secrets versions list BOOKING_NOTIFY_CONFIG --project $id '--sort-by=~createTime' '--limit=1' '--format=value(name)').Out.Trim()
     Fb functions:secrets:set BOOKING_NOTIFY_CONFIG --data-file notify-config.json --project $id --force
-    if ($LASTEXITCODE) { throw 'Setting the secret failed' }
+    if ($LASTEXITCODE) {
+      # secrets:set also tries to update the function right away; that part can fail with
+      # "409 unable to queue the operation" while an update is running. The version itself is what counts:
+      # Deploy-Api below points the function at it.
+      $after = (Capture gcloud secrets versions list BOOKING_NOTIFY_CONFIG --project $id '--sort-by=~createTime' '--limit=1' '--format=value(name)').Out.Trim()
+      if (-not $after -or $after -eq $before) { throw 'Setting the secret failed' }
+      Warn "Secret saved as version $after; the automatic function update didn't go through, redeploying instead."
+    }
     Info 'Redeploying so the function picks up the new settings...'
     Deploy-Api $id
   } finally { Pop-Location }
