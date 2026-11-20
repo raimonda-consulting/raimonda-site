@@ -1,0 +1,45 @@
+{
+  "name": "raimonda-site",
+  "version": "0.0.0",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build && node scripts/postbuild.mjs",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "typecheck:functions": "tsc -p functions/tsconfig.json",
+    "dev:pages": "npm run build && wrangler pages dev",
+    "fetch-assets": "node scripts/fetch-assets.mjs",
+    "deploy:web": "npm run build && wrangler pages deploy --project-name=raimonda-site",
+    "deploy:api": "cd firebase && npx firebase-tools deploy --only functions,firestore"
+  },
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/platform-server": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@angular/ssr": "^22.3.0",
+    "@fontsource/cormorant-garamond": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@cloudflare/workers-types": "^5.20261120.1",
+    "@types/node": "^22.12.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2",
+    "wrangler": "^4.165.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

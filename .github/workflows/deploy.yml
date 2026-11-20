@@ -1,0 +1,129 @@
+# Deploy on every commit.
+#  - main            -> production   (https://raimonda-site.pages.dev, later raimondaconsulting.com)
+#  - other branches  -> preview URL  (https://<branch>.raimonda-site.pages.dev)
+#  - Backend (Firebase) deploys only from main, and only when backend files change
+#    (or when run manually with "deploy_backend").
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN      Cloudflare token with "Cloudflare Pages: Edit"
+#   CLOUDFLARE_ACCOUNT_ID     Cloudflare account id
+#   FIREBASE_SERVICE_ACCOUNT  JSON key of a GCP service account allowed to deploy (README §4)
+# Optional repository variable:
+#   FIREBASE_PROJECT_ID       defaults to the project in firebase/.firebaserc
+#
+# Until the secrets exist, the jobs still build/typecheck and skip the deploy with a warning.
+
+name: Deploy
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: 'Also deploy the Firebase backend'
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'firebase/**'
+              - 'server/**'
+              - 'shared/**'
+
+  web:
+    name: Website -> Cloudflare Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check images are committed
+        run: |
+          test -f public/images/hero-bg.jpg || {
+            echo "::error::public/images is empty. Run the 'Import assets from old site' workflow once (Actions tab)."; exit 1; }
+      - run: npm run build
+      - run: npm run typecheck:functions
+
+      - name: Cloudflare secrets missing
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        run: echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set - build OK, deploy skipped. See README §4."
+      - name: Create Pages project (first run only)
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: npx wrangler pages project create raimonda-site --production-branch=main || echo "Project already exists"
+      - name: Deploy
+        id: deploy
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          OUT=$(npx wrangler pages deploy dist/raimonda-site/browser \
+                  --project-name=raimonda-site \
+                  --branch="${GITHUB_REF_NAME}" \
+                  --commit-hash="${GITHUB_SHA}" \
+                  --commit-message="$(git log -1 --pretty=%s | head -c 300)" 2>&1) || { echo "$OUT"; exit 1; }
+          echo "$OUT"
+          URL=$(echo "$OUT" | grep -Eo 'https://[a-zA-Z0-9.-]+\.pages\.dev' | tail -1)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### 🌐 Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    name: Booking API -> Firebase (europe-central2)
+    needs: changes
+    if: >-
+      github.ref_name == 'main' &&
+      (needs.changes.outputs.backend == 'true' || inputs.deploy_backend)
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/functions/package-lock.json
+      - run: npm ci
+        working-directory: firebase/functions
+      - run: npm run typecheck && npm run build
+        working-directory: firebase/functions
+
+      - name: Firebase secret missing
+        if: env.HAS_SA != 'true'
+        run: echo "::warning::FIREBASE_SERVICE_ACCOUNT not set - backend build OK, deploy skipped. See README §4."
+      - uses: google-github-actions/auth@v2
+        if: env.HAS_SA == 'true'
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Deploy functions + Firestore rules/indexes
+        if: env.HAS_SA == 'true'
+        working-directory: firebase
+        run: |
+          PROJECT="${{ vars.FIREBASE_PROJECT_ID }}"
+          npx -y firebase-tools@15 deploy --only functions,firestore \
+            ${PROJECT:+--project "$PROJECT"} --non-interactive --force

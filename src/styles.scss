@@ -1,0 +1,198 @@
+/* Self-hosted fonts (no Google Fonts request). */
+@import '@fontsource/inter/cyrillic-400.css';
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/cyrillic-500.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/cyrillic-600.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/cormorant-garamond/cyrillic-500.css';
+@import '@fontsource/cormorant-garamond/latin-500.css';
+@import '@fontsource/cormorant-garamond/cyrillic-600.css';
+@import '@fontsource/cormorant-garamond/latin-600.css';
+
+/* Design tokens taken from the original site (HSL values identical). */
+:root {
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(220 25% 12%);
+  --primary: hsl(75 36% 36%);
+  --primary-dark: hsl(75 36% 30%);
+  --primary-foreground: hsl(40 40% 98%);
+  --secondary: hsl(40 20% 94%);
+  --muted: hsl(40 15% 93%);
+  --muted-foreground: hsl(220 8% 38%);
+  --accent: hsl(75 25% 92%);
+  --border: hsl(40 18% 86%);
+  --card: hsl(220 20% 97%);
+  --cream: #f5efe6;
+  --danger: hsl(0 65% 45%);
+  --radius: 1rem;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+
+  --container: 72rem;
+  --shadow-soft: 0 10px 40px -12px rgb(30 35 20 / 0.18);
+  --shadow-btn: 0 6px 20px -6px hsl(75 36% 36% / 0.55);
+
+  /* Pastel tints used by cards */
+  --tint-rose: linear-gradient(135deg, #fdeef1, #fff6f2);
+  --tint-peach: linear-gradient(135deg, #fff1e3, #fff8ee);
+  --tint-sky: linear-gradient(135deg, #e8f2fd, #f3f8ff);
+  --tint-lilac: linear-gradient(135deg, #f1ecfd, #f8f5ff);
+  --tint-mint: linear-gradient(135deg, #e5f7ee, #f2fbf6);
+  --tint-butter: linear-gradient(135deg, #fff8d9, #fffbea);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--foreground);
+  background: var(--background);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 0 0 0.5em;
+}
+
+h1 { font-size: clamp(2.5rem, 5.5vw, 4.5rem); }
+h2 { font-size: clamp(2rem, 3.6vw, 2.75rem); }
+h3 { font-size: 1.5rem; }
+
+p { margin: 0 0 1em; }
+
+a { color: inherit; }
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+.section {
+  padding-block: clamp(4rem, 8vw, 6.5rem);
+}
+
+.section-head {
+  text-align: center;
+  margin-bottom: 3rem;
+
+  p { color: var(--muted-foreground); margin: 0; }
+}
+
+.muted { color: var(--muted-foreground); }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1.75rem;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  font: 600 0.95rem/1.2 var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s, color 0.2s;
+  --icon-size: 1rem;
+
+  &:hover { transform: translateY(-1px); }
+  &:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-btn);
+
+  &:hover { background: var(--primary-dark); }
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--primary);
+  border-color: var(--primary);
+
+  &:hover { background: var(--accent); }
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted-foreground);
+
+  &:hover { color: var(--foreground); }
+}
+
+/* Cards */
+.card {
+  border-radius: var(--radius);
+  padding: 1.75rem;
+  border: 1px solid rgb(255 255 255 / 0.6);
+}
+
+.icon-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.85);
+  color: var(--primary);
+  --icon-size: 1.15rem;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.25rem;
+  border-radius: 999px;
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  font-weight: 600;
+  --icon-size: 1.1rem;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; animation: none !important; }
+}

@@ -1,0 +1,4 @@
+# Cloudflare Pages project config. Deployed by GitHub Actions (.github/workflows/deploy.yml).
+name = "raimonda-site"
+pages_build_output_dir = "dist/raimonda-site/browser"
+compatibility_date = "2026-10-01"
