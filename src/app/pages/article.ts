@@ -19,13 +19,8 @@ import { NotFound } from './not-found';
           <time [attr.datetime]="a.date">{{ a.date | ruDate }}</time>
           <h1>{{ a.title }}</h1>
           <img [src]="a.image" [alt]="a.title" class="cover" width="1200" height="675">
-          <div class="content">
-            @for (b of a.body; track $index) {
-              @if ('h2' in b) { <h2>{{ b.h2 }}</h2> }
-              @else if ('p' in b) { <p>{{ b.p }}</p> }
-              @else { <ul>@for (li of b.list; track li) { <li>{{ li }}</li> }</ul> }
-            }
-          </div>
+          <!-- Built from content/articles/<slug>.md at build time (trusted, our own content). -->
+          <div class="content" [innerHTML]="a.html"></div>
           <div class="cta">
             <a routerLink="/contact" fragment="booking" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
           </div>
@@ -53,12 +48,21 @@ import { NotFound } from './not-found';
     time { display: block; font-size: .8rem; color: var(--primary); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .5rem; }
     h1 { font-size: clamp(2rem, 4.5vw, 3rem); }
     .cover { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 1.25rem; margin: 1.5rem 0 2.5rem; }
+    /* The body is [innerHTML], so its elements need ::ng-deep to receive these styles. */
     .content { font-size: 1.08rem; line-height: 1.75; }
-    .content p, .content li { color: hsl(220 12% 28%); }
-    .content h2 { font-size: 1.8rem; margin-top: 2rem; }
-    .content ul { padding-left: 1.25rem; margin: 0 0 1.25rem; }
-    .content li { margin-bottom: .35rem; }
-    .content li::marker { color: var(--primary); }
+    .content ::ng-deep {
+      p, li { color: hsl(220 12% 28%); }
+      h2 { font-size: 1.8rem; margin-top: 2rem; }
+      h3 { font-size: 1.4rem; margin-top: 1.5rem; }
+      ul, ol { padding-left: 1.25rem; margin: 0 0 1.25rem; }
+      li { margin-bottom: .35rem; }
+      li::marker { color: var(--primary); }
+      a { color: var(--primary); }
+      strong { color: var(--foreground); }
+      blockquote { margin: 1.5rem 0; padding: .25rem 0 .25rem 1.25rem; border-left: 3px solid var(--primary);
+        font-style: italic; }
+      img { max-width: 100%; height: auto; border-radius: 1rem; margin: 1rem 0; }
+    }
     .cta { text-align: center; margin: 3rem 0; padding: 2.5rem 1rem; background: var(--cream); border-radius: 1.25rem; }
     .others { border-top: 1px solid var(--border); padding-top: 2rem; }
     .others h2 { font-size: 1.5rem; }

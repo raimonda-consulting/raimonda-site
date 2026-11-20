@@ -43,6 +43,9 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
+# Generated from content/articles/*.md by scripts/build-articles.mjs
+/src/app/content/articles.generated.ts
+
 # Cloudflare
 .wrangler/
 .dev.vars

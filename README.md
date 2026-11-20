@@ -11,13 +11,15 @@ Replacement for the Lovable / Supabase site. Same content and design, plus:
 - **Deploy on every commit** via GitHub Actions: `main` goes to production, other branches get preview URLs.
 
 ```
+content/articles/        blog articles, one Markdown file each (built into the app at build time)
 src/app/                 Angular app (content/, pages/, booking/, core/, layout/, shared/)
 shared/booking.ts        validation + types used by BOTH the form and the API
 server/notify.ts         Telegram / Email (Resend) / SMS (Twilio) senders
 firebase/                Firebase project: functions/, firestore.rules, firestore.indexes.json
 functions/_middleware.ts Cloudflare Pages: adds noindex on *.pages.dev
 .github/workflows/       deploy.yml (on every push), import-assets.yml (one-off)
-scripts/                 fetch-assets.mjs, postbuild.mjs (flatten URLs, 404, sitemap)
+scripts/                 setup.ps1 (guided setup), build-articles.mjs, new-article.mjs,
+                         fetch-assets.mjs, postbuild.mjs (flatten URLs, 404, sitemap)
 ```
 
 ## Costs
@@ -33,6 +35,22 @@ scripts/                 fetch-assets.mjs, postbuild.mjs (flatten URLs, 404, sit
 Set a **budget alert** (e.g. €5) in Google Cloud Billing so a surprise can't happen.
 
 ---
+
+## Quick start: guided setup (recommended)
+
+Sections 1–5 below are automated by one script. It checks each step, skips what's already done, and opens the
+right page when you need to click something (Blaze plan, Cloudflare API token). Re-running it after a failure is safe.
+
+```powershell
+npm run setup                      # everything: tools, Firebase, CI key, Cloudflare, images, first deploy
+npm run setup -- -Step notify      # later: Telegram booking alerts (finds the chat id for you)
+npm run setup -- -Step cloudflare  # or any single step: tools, firebase, ci, cloudflare, images, deploy
+```
+
+It needs Node 22+, git, the GitHub CLI (`gh`) and PowerShell 7. The Google Cloud SDK (`gcloud`) is optional;
+with it the script also checks billing and creates the CI deploy key for you. Secrets you type go straight to
+GitHub or Firebase and are never written into the repo. The manual steps below say what the script does, if you'd
+rather click through them yourself.
 
 ## 1. One-time setup: Firebase (≈15 min)
 
@@ -138,7 +156,8 @@ Locally you can do the same with `npm run fetch-assets`.
 ```bash
 npm install
 npm run fetch-assets
-npm start                       # http://localhost:4200, and the form posts to the deployed Firebase function
+npm start                       # http://localhost:4200 with draft articles; edits to content/articles reload live.
+                                # The booking form posts to the deployed Firebase function.
 ```
 
 ## 8. Switching the domain (when ready)
@@ -155,7 +174,9 @@ The CORS allow-list already includes the domain. To change it, set the `ALLOWED_
 
 ## 9. Editing content
 
-- **New article**: add an entry to `src/app/content/articles.ts`, put the image in `public/images/`, and push. The page, the blog listing and the sitemap update automatically.
+- **Articles** are Markdown files in [`content/articles/`](content/articles/README.md), one file per article.
+  `npm run new-article -- "Заголовок"` creates a draft; they can also be added straight on GitHub in the browser.
+  Push to `main`, and the page, the blog listing and the sitemap update automatically. Full guide: [content/articles/README.md](content/articles/README.md).
 - **Price**: `shared/booking.ts → PRICE_EUR` (the form and the API both use it).
 - **Address, GTM ID, production hostnames, API URL**: `src/app/content/site.config.ts`.
 - **Services and home-page cards**: `src/app/content/services.ts`. Other page text is in `src/app/pages/`.

@@ -3,9 +3,12 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build && node scripts/postbuild.mjs",
-    "watch": "ng build --watch --configuration development",
+    "start": "node scripts/build-articles.mjs --serve",
+    "build": "node scripts/build-articles.mjs && ng build && node scripts/postbuild.mjs",
+    "watch": "node scripts/build-articles.mjs --drafts && ng build --watch --configuration development",
+    "articles": "node scripts/build-articles.mjs",
+    "new-article": "node scripts/new-article.mjs",
+    "setup": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1",
     "test": "ng test",
     "typecheck:functions": "tsc -p functions/tsconfig.json",
     "dev:pages": "npm run build && wrangler pages dev",
@@ -35,6 +38,7 @@
     "@angular/compiler-cli": "^22.3.0",
     "@cloudflare/workers-types": "^5.20261120.1",
     "@types/node": "^22.12.0",
+    "marked": "^18.2.1",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "wrangler": "^4.165.0"
