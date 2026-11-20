@@ -27,6 +27,11 @@ Set-Location $Root
 
 $Region = 'europe-central2'          # Warsaw; must match firebase/functions/src/index.ts
 $PagesProject = 'raimonda-site'      # must match wrangler.toml and .github/workflows/deploy.yml
+$Apis = @(
+  'firestore.googleapis.com', 'cloudfunctions.googleapis.com', 'cloudbuild.googleapis.com', 'run.googleapis.com',
+  'artifactregistry.googleapis.com', 'secretmanager.googleapis.com', 'eventarc.googleapis.com',
+  'pubsub.googleapis.com', 'iam.googleapis.com', 'cloudbilling.googleapis.com', 'firebaseextensions.googleapis.com'
+)
 $SaName = 'github-deploy'
 $SaRoles = @(
   'roles/firebase.admin', 'roles/cloudfunctions.admin', 'roles/run.admin', 'roles/iam.serviceAccountUser',
@@ -74,12 +79,14 @@ function Capture {
 
 $Gh = if (Has gh) { 'gh' } elseif (Test-Path 'C:\Program Files\GitHub CLI\gh.exe') { 'C:\Program Files\GitHub CLI\gh.exe' } else { $null }
 # Firebase CLI: the global install if present, else a pinned npx copy.
-function Fb { if (Has firebase) { & firebase @args } else { & npx -y firebase-tools@15 @args } }
+function Fb { if (Has firebase) { & firebase @args } else { & npx.cmd -y firebase-tools@15 @args } }   # .cmd: see Wr
 function FbCapture {
   $out = Fb @args 2>&1 | Out-String
   [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
 }
-function Wr { & npx wrangler @args }
+# The project's own wrangler, run with node directly. Not "npx": npm's npx.ps1 shim rebuilds its arguments
+# from the caller's source text ($MyInvocation), so "npx wrangler @args" hands wrangler a literal "@args".
+function Wr { & node "$Root/node_modules/wrangler/bin/wrangler.js" @args }
 
 # gh secret set, reading the value from a temp file (never on a command line, no trailing newline).
 function Set-GhSecret([string]$name, [string]$value) {
@@ -121,9 +128,9 @@ function Step-Tools {
   Ok "GitHub repo $script:Repo"
   if (Has gcloud) { Ok 'Google Cloud SDK found (billing check + CI key are automatic)' }
   else { Warn 'Google Cloud SDK not found: two steps will ask you to click in the console instead (winget install Google.CloudSDK).' }
-  if (-not (Test-Path node_modules)) { Info 'Installing website dependencies...'; Run npm ci --no-audit --no-fund }
+  if (-not (Test-Path node_modules)) { Info 'Installing website dependencies...'; Run npm.cmd ci --no-audit --no-fund }
   if (-not (Test-Path firebase/functions/node_modules)) {
-    Info 'Installing booking API dependencies...'; Run npm --prefix firebase/functions ci --no-audit --no-fund
+    Info 'Installing booking API dependencies...'; Run npm.cmd --prefix firebase/functions ci --no-audit --no-fund
   }
   Ok 'Dependencies installed'
 }
@@ -133,27 +140,62 @@ function Ensure-Repo { if (-not $script:Repo) { Step-Tools } }
 function Step-Firebase {
   Ensure-Repo
   Title '2. Firebase: booking API + Firestore'
-  if ((Fb login:list | Out-String) -notmatch '@') { Info 'Signing in to Firebase (browser opens)...'; Fb login; if ($LASTEXITCODE) { throw 'firebase login failed' } }
+  # Signed in = the CLI can list projects, through "firebase login" or gcloud's Application Default
+  # Credentials. With gcloud we use ADC: "firebase login" exchanges a single-use code, and antivirus
+  # HTTPS scanning (Avast Web Shield) can cut that request so the CLI's retry fails with invalid_grant.
+  if (-not (FbCapture projects:list --json).Ok) {
+    if (Has gcloud) {
+      Info 'Signing in for Firebase through gcloud (browser opens; allow access)...'
+      # --disable-quota-project: don't bill API quota to whatever gcloud's default project happens to be.
+      Run gcloud auth application-default login --disable-quota-project
+    } else {
+      Info 'Signing in to Firebase (browser opens)...'
+      Fb login; if ($LASTEXITCODE) { throw 'firebase login failed' }
+    }
+    $r = FbCapture projects:list --json
+    if (-not $r.Ok) { throw "Firebase CLI still can't sign in:`n$($r.Out.Trim())" }
+  }
   Ok 'Signed in to Firebase'
 
   # Project
-  $id = Ask 'Firebase project id' (Get-ProjectId)
-  $projects = (Fb projects:list --json | Out-String | ConvertFrom-Json).result
-  if ($projects.projectId -contains $id) { Ok "Project $id exists" }
+  while ($true) {
+    $id = Ask 'Firebase project id (Enter keeps the default)' (Get-ProjectId)
+    # Google's rule: 6-30 chars, lowercase letters/digits/hyphens, starts with a letter, no trailing hyphen.
+    if ($id -cmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$') { break }
+    Warn "'$id' isn't a valid project id: 6-30 lowercase letters, digits or hyphens, starting with a letter."
+  }
+  # "projects:list" shows only projects that have Firebase added. A Google Cloud project can exist without it,
+  # e.g. when a dropped connection made projects:create stop half way (its retry then says "already exists").
+  $isFirebase = { @((Fb projects:list --json | Out-String | ConvertFrom-Json).result.projectId) -contains $id }
+  $isGcp = { (Has gcloud) -and (Capture gcloud projects describe $id '--format=value(projectId)').Ok }
+  if (& $isFirebase) { Ok "Project $id exists" }
   else {
-    if (-not (Confirm "Project '$id' doesn't exist in your account. Create it?")) { throw 'No project, stopping.' }
-    Fb projects:create $id --display-name 'Raimonda Consulting'
-    if ($LASTEXITCODE) { throw "Could not create '$id' (ids are global; it may be taken). Re-run and pick another id." }
-    Ok "Project $id created"
+    if (-not (& $isGcp)) {
+      if (-not (Confirm "Project '$id' doesn't exist in your account. Create it?")) { throw 'No project, stopping.' }
+      Fb projects:create $id --display-name 'Raimonda Consulting'
+      if ($LASTEXITCODE -and -not (& $isGcp)) { throw "Could not create '$id' (ids are global; it may be taken). Re-run and pick another id." }
+    }
+    if (-not (& $isFirebase)) {
+      Info "Adding Firebase to the Google Cloud project $id..."
+      Fb projects:addfirebase $id
+      if ($LASTEXITCODE -and -not (& $isFirebase)) { throw "Could not add Firebase to '$id'." }
+    }
+    Ok "Project $id ready"
   }
   Set-ProjectId $id
 
   # Blaze plan (Cloud Functions need billing)
   $billingUrl = "https://console.firebase.google.com/project/$id/usage/details"
+  $useGcloud = Has gcloud
   while ($true) {
-    if (Has gcloud) {
-      $b = (Capture gcloud billing projects describe $id '--format=value(billingEnabled)').Out.Trim()
-      if ($b -eq 'True') { Ok 'Blaze plan (billing) is on'; break }
+    if ($useGcloud) {
+      $r = Capture gcloud billing projects describe $id '--format=value(billingEnabled)'
+      if (-not $r.Ok) {
+        # Not "billing off": gcloud itself failed (signed in as another account, no access, TLS...).
+        Warn "gcloud couldn't read the billing state:`n$($r.Out.Trim())"
+        $useGcloud = $false; continue
+      }
+      if ($r.Out.Trim() -eq 'True') { Ok 'Blaze plan (billing) is on'; break }
       Warn 'Billing is off. Cloud Functions need the Blaze (pay-as-you-go) plan. Expected cost ~EUR 0.'
       Open-Url $billingUrl
       Pause-For 'Click "Modify plan" -> Blaze, finish it'
@@ -166,31 +208,63 @@ function Step-Firebase {
   }
   Info 'Tip: set a budget alert (e.g. EUR 5) so a surprise is impossible: https://console.cloud.google.com/billing/budgets'
 
+  # A new project has these APIs off; Firestore creation and the functions deploy fail with 403 until they're on.
+  # (The Firebase CLI only enables them itself when signed in with "firebase login", not with gcloud ADC.)
+  if (Has gcloud) {
+    Info 'Enabling the Google Cloud APIs the booking API needs (no-op if already on)...'
+    Run gcloud services enable @Apis --project $id   # @: one argument per API, not one joined string
+    Ok 'APIs enabled'
+  }
+
   # Firestore
-  $dbs = FbCapture firestore:databases:list --project $id --json
-  if ($dbs.Out -match '\(default\)') { Ok 'Firestore database exists' }
+  $hasDb = { (FbCapture firestore:databases:list --project $id --json).Out -match 'databases/\(default\)' }
+  if (& $hasDb) { Ok 'Firestore database exists' }
   else {
     Info "Creating Firestore in $Region (Warsaw). The location can't be changed later."
     Fb firestore:databases:create '(default)' --location $Region --project $id
-    if ($LASTEXITCODE) { throw 'Creating Firestore failed (is Blaze on? It can take a minute to apply, then re-run).' }
-    Ok 'Firestore created'
+    # A failed list or a dropped connection + retry gives "Database already exists": look again before failing.
+    if ($LASTEXITCODE -and -not (& $hasDb)) { throw 'Creating Firestore failed (is Blaze on? It can take a minute to apply, then re-run).' }
+    Ok 'Firestore ready'
   }
 
   # Notification secret (empty config is fine; `-Step notify` fills it later)
   Push-Location firebase
   try {
     if (-not (Test-Path notify-config.json)) { '{}' | Set-Content notify-config.json -NoNewline }
-    if ((FbCapture functions:secrets:get BOOKING_NOTIFY_CONFIG --project $id).Ok) {
+    # The secret only counts if it has an enabled version: a dropped connection can leave it created but empty
+    # (and the CLI's retry then fails with 409 "already exists"). "secrets:get" succeeds on an empty secret.
+    $hasVersion = if (Has gcloud) {
+      { $r = Capture gcloud secrets versions list BOOKING_NOTIFY_CONFIG --project $id '--filter=state:ENABLED' '--format=value(name)'
+        $r.Ok -and [bool]$r.Out.Trim() }
+    } else {
+      { (FbCapture functions:secrets:get BOOKING_NOTIFY_CONFIG --project $id).Out -match '\d+\W+ENABLED' }
+    }
+    if (& $hasVersion) {
       Ok 'Secret BOOKING_NOTIFY_CONFIG exists'
     } else {
       Fb functions:secrets:set BOOKING_NOTIFY_CONFIG --data-file notify-config.json --project $id --force
-      if ($LASTEXITCODE) { throw 'Setting the secret failed' }
+      if ($LASTEXITCODE -and (Has gcloud)) {
+        # Most likely the secret exists without a value: add the value directly.
+        Run gcloud secrets versions add BOOKING_NOTIFY_CONFIG --data-file=notify-config.json --project $id
+      } elseif ($LASTEXITCODE) { throw 'Setting the secret failed' }
+      if (-not (& $hasVersion)) { throw 'Setting the secret failed' }
       Ok 'Secret BOOKING_NOTIFY_CONFIG created (no notification channels yet: run "npm run setup -- -Step notify")'
     }
 
     if (Confirm 'Deploy the booking API now? (3-5 min; the first time it asks about image cleanup: answer Yes, 1 day)') {
-      Fb deploy --only functions,firestore --project $id
-      if ($LASTEXITCODE) { throw 'Deploy failed. Read the error above; re-running this step is safe.' }
+      # A dropped connection makes the CLI retry a create that already went through ("409 already exists").
+      # Each run skips what's done, so retrying a few times gets through.
+      for ($try = 1; $true; $try++) {
+        Fb deploy --only functions,firestore --project $id
+        if (-not $LASTEXITCODE) { break }
+        if ($try -ge 3) { throw 'Deploy failed. Read the error above; re-running this step is safe.' }
+        Warn "Deploy attempt $try failed; retrying (a half-finished create shows up as '409 already exists')..."
+        Start-Sleep 20
+      }
+      # If the function was created by an interrupted attempt, the CLI never made it public. Idempotent.
+      if (Has gcloud) {
+        Run gcloud functions add-invoker-policy-binding booking --region $Region --member=allUsers --project $id --format=none
+      }
       Ok "Booking API live: https://$Region-$id.cloudfunctions.net/booking"
     }
   } finally { Pop-Location }
@@ -238,10 +312,16 @@ function Step-Ci {
 function Step-Cloudflare {
   Ensure-Repo
   Title '4. Cloudflare Pages: the website'
-  $who = (Wr whoami 2>&1 | Out-String)
-  if ($who -match 'not authenticated') { Info 'Signing in to Cloudflare (browser opens)...'; Wr login; $who = (Wr whoami 2>&1 | Out-String) }
-  $accounts = [regex]::Matches($who, '│\s*(.+?)\s*│\s*([0-9a-f]{32})\s*│') | ForEach-Object { [pscustomobject]@{ Name = $_.Groups[1].Value; Id = $_.Groups[2].Value } }
-  if (-not $accounts) { throw "Couldn't read your Cloudflare account id from 'wrangler whoami'." }
+  # --json prints only JSON on stdout and exits non-zero when not signed in.
+  $who = Wr whoami --json 2>$null | Out-String
+  if ($LASTEXITCODE) {
+    Info 'Signing in to Cloudflare (browser opens)...'
+    Wr login; if ($LASTEXITCODE) { throw 'wrangler login failed' }
+    $who = Wr whoami --json 2>$null | Out-String
+  }
+  $parsed = try { ($who | ConvertFrom-Json).accounts } catch { $null }
+  $accounts = @($parsed | Where-Object { $_.id } | ForEach-Object { [pscustomobject]@{ Name = $_.name; Id = $_.id } })
+  if (-not $accounts) { throw "Couldn't read your Cloudflare account id from 'wrangler whoami --json':`n$who" }
   $acct = $accounts[0]
   if (@($accounts).Count -gt 1) {
     for ($i = 0; $i -lt $accounts.Count; $i++) { Info "  $($i + 1)) $($accounts[$i].Name)  $($accounts[$i].Id)" }
@@ -251,7 +331,11 @@ function Step-Cloudflare {
   Ok "Cloudflare account $($acct.Name) ($($acct.Id))"
 
   if ((Wr pages project list 2>&1 | Out-String) -match "\b$PagesProject\b") { Ok "Pages project $PagesProject exists" }
-  else { Run npx wrangler pages project create $PagesProject --production-branch=main; Ok "Pages project $PagesProject created" }
+  else {
+    Wr pages project create $PagesProject --production-branch=main
+    if ($LASTEXITCODE) { throw "Creating the Pages project $PagesProject failed" }
+    Ok "Pages project $PagesProject created"
+  }
 
   $names = Get-GhSecretNames
   if ($names -notcontains 'CLOUDFLARE_ACCOUNT_ID' -or (Confirm 'Update CLOUDFLARE_ACCOUNT_ID on GitHub?' $false)) {
