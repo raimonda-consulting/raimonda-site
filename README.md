@@ -6,7 +6,9 @@ Replacement for the Lovable / Supabase site. Same content and design, plus:
 - **Articles at real URLs** (`/blog/<slug>`) instead of pop-ups, plus an auto-generated `sitemap.xml` and a real 404 page.
 - **Booking API on Firebase** (Cloud Functions 2nd gen + Firestore) in **`europe-central2` (Warsaw)**, the closest Google Cloud region to Chișinău.
 - **Notifications**: Telegram, email and/or SMS, switched on by config, with no code changes.
-- **Spam protection**: honeypot, a limit of 5 bookings per hour per IP, a CORS allow-list, and optional Cloudflare Turnstile.
+- **Spam protection**: honeypot, per-IP limits (5 requests per 10 minutes, 5 bookings per hour), a CORS allow-list,
+  and optional Cloudflare Turnstile. Limits live in `firebase/functions/src/rate-limit.ts`; the counters
+  (`rateLimits` in Firestore) delete themselves via a TTL policy.
 - **GTM** loads only on the real domain. `*.pages.dev` test URLs are served with `noindex`.
 - **Deploy on every commit** via GitHub Actions: `main` goes to production, other branches get preview URLs.
 

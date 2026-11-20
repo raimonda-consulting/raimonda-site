@@ -110,7 +110,7 @@ jobs:
           cache-dependency-path: firebase/functions/package-lock.json
       - run: npm ci
         working-directory: firebase/functions
-      - run: npm run typecheck && npm run build
+      - run: npm run typecheck && npm test && npm run build
         working-directory: firebase/functions
 
       - name: Firebase secret missing

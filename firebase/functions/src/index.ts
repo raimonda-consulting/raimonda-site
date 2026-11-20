@@ -4,16 +4,19 @@
  *
  * POST https://europe-central2-<project>.cloudfunctions.net/booking
  *
- * Flow: CORS -> validate -> spam checks -> Firestore (idempotent by id) -> notify (Telegram / Email / SMS).
+ * Flow: CORS -> per-IP request limit -> honeypot -> validate -> Turnstile (optional)
+ *       -> one transaction: duplicate check + per-IP booking limit + save -> notify (Telegram / Email / SMS).
+ * Limits are in rate-limit.ts (5 requests / 10 min and 5 bookings / hour per IP).
  */
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
-import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { DocumentReference, FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { BookingRequest, BookingResponse, validateBooking } from '../../../shared/booking';
 import { NotifyConfig, sendNotifications } from '../../../server/notify';
+import { LimitName, RateDoc, Window, WindowCheck, checkWindow, clientIp, expiryFor } from './rate-limit';
 
 initializeApp();
 const db = getFirestore();
@@ -33,7 +36,6 @@ const ALLOWED_ORIGINS = defineString('ALLOWED_ORIGINS', {
 /** Host suffix for Cloudflare Pages preview deployments, e.g. "abc123.raimonda-site.pages.dev". */
 const PREVIEW_HOST_SUFFIX = defineString('PREVIEW_HOST_SUFFIX', { default: '.raimonda-site.pages.dev' });
 
-const MAX_PER_IP_PER_HOUR = 5;
 const GENERIC_ERROR = 'Не удалось отправить заявку. Попробуйте ещё раз.';
 
 export const booking = onRequest(
@@ -73,6 +75,31 @@ export const booking = onRequest(
     const body = (typeof req.body === 'object' && req.body ? req.body : {}) as Partial<BookingRequest>;
     if (JSON.stringify(body).length > 10_000) return void send(413, { success: false, error: 'Payload too large' });
 
+    let config: NotifyConfig = {};
+    try {
+      config = JSON.parse(NOTIFY_CONFIG.value() || '{}');
+    } catch {
+      logger.error('BOOKING_NOTIFY_CONFIG is not valid JSON');
+    }
+
+    // Not req.ip: that is the first X-Forwarded-For entry, which the client controls. See clientIp().
+    const ip = clientIp(req.get('X-Forwarded-For'));
+    const ipHash = createHash('sha256').update((ip || 'unknown') + (config.IP_SALT ?? 'raimonda')).digest('hex');
+    const rateRef = db.collection('rateLimits').doc(ipHash);
+    const tooMany = (retryAfterSec: number) => {
+      res.set('Retry-After', String(retryAfterSec));
+      send(429, { success: false, error: 'Слишком много заявок. Попробуйте позже.' });
+    };
+
+    // Every POST counts (valid or not, honeypot included), so junk floods are cut off early.
+    try {
+      const attempt = await hitAttempts(rateRef, Date.now());
+      if (!attempt.allowed) return void tooMany(attempt.retryAfterSec);
+    } catch (e) {
+      // Fail open: a Firestore hiccup must not block real clients. Bookings are still limited below.
+      logger.warn('attempt rate limit check failed', e);
+    }
+
     // Honeypot: pretend success so bots don't retry.
     if (body.website) return void send(200, { success: true });
 
@@ -81,15 +108,6 @@ export const booking = onRequest(
       return void send(422, { success: false, error: 'Проверьте правильность заполнения формы.', errors });
     }
     const b = body as BookingRequest;
-
-    let config: NotifyConfig = {};
-    try {
-      config = JSON.parse(NOTIFY_CONFIG.value() || '{}');
-    } catch {
-      logger.error('BOOKING_NOTIFY_CONFIG is not valid JSON');
-    }
-
-    const ip = (req.get('X-Forwarded-For') ?? '').split(',')[0].trim() || req.ip || '';
 
     if (config.TURNSTILE_SECRET_KEY) {
       const ok = await verifyTurnstile(config.TURNSTILE_SECRET_KEY, b.turnstile_token ?? '', ip);
@@ -101,39 +119,40 @@ export const booking = onRequest(
       }
     }
 
-    const ipHash = ip ? createHash('sha256').update(ip + (config.IP_SALT ?? 'raimonda')).digest('hex') : null;
     const ref = db.collection('bookings').doc(b.id);
 
     try {
-      // Idempotency: retries / double clicks with the same id don't create or notify twice.
-      if ((await ref.get()).exists) return void send(200, { success: true });
+      // One transaction: the duplicate check, the per-IP booking limit and the write can't race.
+      const outcome = await db.runTransaction(async (tx) => {
+        const [existing, rate] = await Promise.all([tx.get(ref), tx.get(rateRef)]);
+        // Idempotency: retries / double clicks with the same id don't create or notify twice.
+        if (existing.exists) return { kind: 'duplicate' as const };
 
-      if (ipHash) {
-        const since = Timestamp.fromMillis(Date.now() - 3600_000);
-        const recent = await db.collection('bookings')
-          .where('ipHash', '==', ipHash).where('createdAt', '>', since)
-          .count().get();
-        if (recent.data().count >= MAX_PER_IP_PER_HOUR) {
-          return void send(429, { success: false, error: 'Слишком много заявок. Попробуйте позже.' });
-        }
-      }
+        const doc = (rate.data() ?? {}) as RateDoc;
+        const check = checkWindow(doc.bookings, 'bookings', Date.now());
+        if (!check.allowed) return { kind: 'limited' as const, retryAfterSec: check.retryAfterSec };
+        tx.set(rateRef, rateUpdate(doc, 'bookings', check.next), { merge: true });
 
-      await ref.create({
-        name: b.name.trim(),
-        email: b.email.trim().toLowerCase(),
-        phone: b.phone.trim(),
-        preferredAt: Timestamp.fromDate(new Date(b.preferred_at)),
-        preferredAtLocal: b.preferred_at,
-        timezone: b.timezone,
-        priceEur: b.price_eur,
-        priceConsent: true,
-        status: 'new',
-        notifyStatus: 'pending',
-        ipHash,
-        userAgent: (req.get('User-Agent') ?? '').slice(0, 300),
-        origin,
-        createdAt: FieldValue.serverTimestamp(),
+        tx.create(ref, {
+          name: b.name.trim(),
+          email: b.email.trim().toLowerCase(),
+          phone: b.phone.trim(),
+          preferredAt: Timestamp.fromDate(new Date(b.preferred_at)),
+          preferredAtLocal: b.preferred_at,
+          timezone: b.timezone,
+          priceEur: b.price_eur,
+          priceConsent: true,
+          status: 'new',
+          notifyStatus: 'pending',
+          ipHash,
+          userAgent: (req.get('User-Agent') ?? '').slice(0, 300),
+          origin,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        return { kind: 'created' as const };
       });
+      if (outcome.kind === 'duplicate') return void send(200, { success: true });
+      if (outcome.kind === 'limited') return void tooMany(outcome.retryAfterSec);
     } catch (e: unknown) {
       // 6 = ALREADY_EXISTS (concurrent duplicate) -> treat as success.
       if ((e as { code?: number }).code === 6) return void send(200, { success: true });
@@ -150,6 +169,21 @@ export const booking = onRequest(
     send(200, { success: true });
   },
 );
+
+/** Counts one request against the "attempts" window. A blocked request is only read, not written. */
+async function hitAttempts(rateRef: DocumentReference, now: number): Promise<WindowCheck> {
+  return db.runTransaction(async (tx) => {
+    const doc = ((await tx.get(rateRef)).data() ?? {}) as RateDoc;
+    const check = checkWindow(doc.attempts, 'attempts', now);
+    if (check.allowed) tx.set(rateRef, rateUpdate(doc, 'attempts', check.next), { merge: true });
+    return check;
+  });
+}
+
+/** Fields to merge into rateLimits/{ipHash}: the new counter and when the document may be deleted (TTL). */
+function rateUpdate(doc: RateDoc, name: LimitName, next: Window) {
+  return { [name]: next, expireAt: Timestamp.fromMillis(expiryFor({ ...doc, [name]: next })) };
+}
 
 function isAllowedOrigin(origin: string): boolean {
   if (!origin) return false;

@@ -52,6 +52,7 @@ Thumbs.db
 
 # Firebase
 firebase/functions/lib/
+firebase/functions/test-out/
 firebase/functions/node_modules/
 firebase/.firebase/
 firebase-debug.log

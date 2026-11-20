@@ -9,6 +9,7 @@
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --external:firebase-functions --external:firebase-admin",
     "typecheck": "tsc --noEmit",
+    "test": "esbuild src/rate-limit.test.ts --bundle --platform=node --target=node22 --outfile=test-out/rate-limit.test.js --log-level=warning && node --test test-out/rate-limit.test.js",
     "serve": "npm run build && firebase emulators:start --only functions,firestore",
     "logs": "firebase functions:log"
   },
