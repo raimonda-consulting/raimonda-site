@@ -35,18 +35,24 @@ import { RuDatePipe } from '../shared/ru-date.pipe';
     </section>
   `,
   styles: `
-    .list { display: grid; gap: 2rem; max-width: 60rem; margin-inline: auto; }
-    .post { display: grid; grid-template-columns: 18rem 1fr; gap: 2rem; align-items: center;
+    /* Full container width (72rem): the list used to stop at 60rem, leaving wide empty margins. */
+    .list { display: grid; gap: 2rem; }
+    .post { display: grid; grid-template-columns: 24rem 1fr; gap: 2.5rem; align-items: center;
       background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-    .post img { width: 100%; height: 100%; min-height: 12rem; object-fit: cover; }
+    .post img { width: 100%; height: 100%; min-height: 15rem; object-fit: cover; }
     .img-link { display: block; height: 100%; }
-    .body { padding: 1.5rem 1.5rem 1.5rem 0; }
+    .body { padding: 2rem 2.5rem 2rem 0; }
+    .body p { font-size: 1.05rem; line-height: 1.65; }
     time { font-size: .8rem; color: var(--primary); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
-    h2 { font-size: 1.6rem; margin: .4rem 0 .6rem; }
+    h2 { font-size: 1.75rem; margin: .4rem 0 .6rem; }
     h2 a { text-decoration: none; }
     h2 a:hover { color: var(--primary); }
     .body p { color: var(--muted-foreground); }
     .more { display: inline-flex; gap: .4rem; align-items: center; color: var(--primary); font-weight: 600; text-decoration: none; --icon-size: 1rem; }
+    @media (max-width: 1024px) {
+      .post { grid-template-columns: 18rem 1fr; gap: 2rem; }
+      .body { padding: 1.5rem 1.5rem 1.5rem 0; }
+    }
     @media (max-width: 720px) {
       .post { grid-template-columns: 1fr; }
       .body { padding: 0 1.5rem 1.5rem; }

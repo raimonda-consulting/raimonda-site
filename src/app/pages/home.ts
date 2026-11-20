@@ -90,15 +90,21 @@ import { BookingSection, ConsultationInfo, Separator } from '../shared/sections'
     .dots li::before { content: ''; position: absolute; left: 0; top: .6em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--primary); }
 
     .when { background: linear-gradient(135deg, var(--cream), #fbf7f1); }
-    .when-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 50rem; margin-inline: auto; }
+    /* minmax(0, 1fr): a plain 1fr column can't shrink below its longest word, which pushed the cards
+       past the screen edge on phones. */
+    .when-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; max-width: 50rem; margin-inline: auto; }
     .when-grid .card { display: grid; gap: 1rem; align-content: start; min-height: 9rem; }
-    .when-grid p { margin: 0; font-weight: 500; }
+    .when-grid p { margin: 0; font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
     .cta-band { background: #f8f8f6; text-align: center; padding: 3rem 1rem; }
 
     @media (max-width: 768px) {
       .intro { grid-template-columns: 1fr; gap: 3rem; }
       .portrait-wrap { margin-inline: auto; }
-      .when-grid { grid-template-columns: 1fr 1fr; }
+      .when-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+      .when-grid { grid-template-columns: 1fr; }
+      .when-grid .card { min-height: 0; grid-template-columns: auto 1fr; align-items: center; padding: 1.25rem; }
     }
   `,
 })

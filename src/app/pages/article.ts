@@ -41,7 +41,8 @@ import { NotFound } from './not-found';
     }
   `,
   styles: `
-    .narrow { max-width: 46rem; }
+    /* Wide column for large screens; the larger body text below keeps the line length readable. */
+    .narrow { max-width: 64rem; }
     .back { display: inline-flex; gap: .4rem; align-items: center; color: var(--muted-foreground); text-decoration: none;
       font-size: .9rem; margin-bottom: 2rem; --icon-size: 1rem; }
     .back:hover { color: var(--primary); }
@@ -49,7 +50,7 @@ import { NotFound } from './not-found';
     h1 { font-size: clamp(2rem, 4.5vw, 3rem); }
     .cover { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 1.25rem; margin: 1.5rem 0 2.5rem; }
     /* The body is [innerHTML], so its elements need ::ng-deep to receive these styles. */
-    .content { font-size: 1.08rem; line-height: 1.75; }
+    .content { font-size: clamp(1.0625rem, 0.9rem + 0.35vw, 1.2rem); line-height: 1.8; }
     .content ::ng-deep {
       p, li { color: hsl(220 12% 28%); }
       h2 { font-size: 1.8rem; margin-top: 2rem; }
