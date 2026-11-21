@@ -17,7 +17,7 @@ import { Icon } from '../shared/icon';
         </div>
         <div class="grid">
           @for (s of services; track s.title) {
-            <article class="service">
+            <article class="service" [id]="s.id">
               <img [src]="s.image" [alt]="s.title" loading="lazy" width="600" height="400">
               <div class="body">
                 <h3>{{ s.title }}</h3>
@@ -34,7 +34,8 @@ import { Icon } from '../shared/icon';
   `,
   styles: `
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
-    .service { background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border);
+    .service { scroll-margin-top: 6rem; /* footer links jump here (app.ts also offsets Angular's anchor scrolling) */
+      background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border);
       transition: transform .25s, box-shadow .25s; }
     .service:hover { transform: translateY(-4px); box-shadow: var(--shadow-soft); }
     .service img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }

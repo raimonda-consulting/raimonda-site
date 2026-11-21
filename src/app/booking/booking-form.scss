@@ -45,6 +45,8 @@ input[type='text'], input[type='email'], input[type='tel'], input[type='date'], 
 
 .full { width: 100%; justify-content: center; margin-top: .5rem; }
 .actions { display: flex; justify-content: space-between; margin-top: 1.5rem; gap: 1rem; }
+.privacy-note { margin: 1rem 0 0; font-size: .8rem; color: var(--muted-foreground); text-align: center; }
+.privacy-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 

@@ -9,6 +9,7 @@ export const routes: Routes = [
   { path: 'blog', loadComponent: () => import('./pages/blog').then((m) => m.Blog) },
   { path: 'blog/:slug', loadComponent: () => import('./pages/article').then((m) => m.ArticlePage) },
   { path: 'contact', loadComponent: () => import('./pages/contact').then((m) => m.Contact) },
+  { path: 'privacy', loadComponent: () => import('./pages/privacy').then((m) => m.Privacy) },
   { path: '404', loadComponent: () => import('./pages/not-found').then((m) => m.NotFound) },
   { path: '**', loadComponent: () => import('./pages/not-found').then((m) => m.NotFound) },
 ];

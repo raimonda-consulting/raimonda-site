@@ -7,6 +7,7 @@ import {
   BookingRequest, BookingResponse, MSG, PRICE_EUR, TIMEZONE,
   todayIn, validateEmail, validateName, validatePhone, validatePreferredAt, zonedToIso,
 } from '../../../shared/booking';
+import { RouterLink } from '@angular/router';
 import { SITE } from '../content/site.config';
 import { AnalyticsService } from '../core/analytics.service';
 import { Icon } from '../shared/icon';
@@ -30,7 +31,7 @@ const uuid = () =>
 
 @Component({
   selector: 'app-booking-form',
-  imports: [ReactiveFormsModule, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './booking-form.html',
   styleUrl: './booking-form.scss',

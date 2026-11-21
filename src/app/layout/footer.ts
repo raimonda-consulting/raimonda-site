@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { NAV, SITE } from '../content/site.config';
+import { SERVICES } from '../content/services';
+import { SITE } from '../content/site.config';
 import { Icon } from '../shared/icon';
 
 @Component({
@@ -16,11 +17,13 @@ import { Icon } from '../shared/icon';
           <p class="muted">Кишинев / Онлайн</p>
           <p class="tagline">Помогаю найти внутреннюю опору</p>
         </div>
+        <!-- Not a copy of the header menu (that one is sticky): topic links help visitors and give
+             search engines descriptive internal links to /services. -->
         <div>
-          <h4>Навигация</h4>
+          <h4>Направления</h4>
           <ul>
-            @for (item of links; track item.path) {
-              <li><a [routerLink]="item.path">{{ item.label }}</a></li>
+            @for (s of services; track s.id) {
+              <li><a routerLink="/services" [fragment]="s.id">{{ s.title }}</a></li>
             }
           </ul>
         </div>
@@ -30,7 +33,10 @@ import { Icon } from '../shared/icon';
           <a routerLink="/contact" fragment="booking" class="book">Записаться на консультацию <app-icon name="arrow" /></a>
         </div>
       </div>
-      <div class="container bottom">© {{ year }} {{ site.name }}. Все права защищены.</div>
+      <div class="container bottom">
+        <span>© {{ year }} {{ site.name }}. Все права защищены.</span>
+        <a routerLink="/privacy">Политика конфиденциальности</a>
+      </div>
     </footer>
   `,
   styles: `
@@ -47,7 +53,11 @@ import { Icon } from '../shared/icon';
     /* Padding + equal negative margin: a ~44px tap area with no change in layout. */
     .book { display: inline-flex; align-items: center; gap: .4rem; color: var(--primary); font-weight: 600; --icon-size: 1rem;
       padding-block: .6rem; margin-block: -.6rem; }
-    .bottom { border-top: 1px solid var(--border); margin-top: 3rem; padding-block: 1.5rem; font-size: .85rem; color: var(--muted-foreground); text-align: center; }
+    .bottom { border-top: 1px solid var(--border); margin-top: 3rem; padding-block: 1.5rem; font-size: .85rem; color: var(--muted-foreground);
+      display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1.5rem; row-gap: .25rem; text-align: center; }
+    .bottom a { text-decoration: underline; text-underline-offset: 3px; padding-block: .75rem; margin-block: -.75rem; /* 44px tap area */ }
+    /* Room for the floating "Записаться" button (sticky-cta.ts) so it never covers the last line. */
+    @media (max-width: 1024px) { .bottom { padding-bottom: 5.5rem; } }
     @media (max-width: 768px) {
       .grid { grid-template-columns: 1fr; gap: 2rem; }
       /* Touch: each menu link gets a 44px tall row (was 20px text + 8px gap), so taps can't land between or on the wrong one. */
@@ -58,6 +68,6 @@ import { Icon } from '../shared/icon';
 })
 export class Footer {
   protected readonly site = SITE;
-  protected readonly links = NAV.filter((n) => n.path !== '/');
+  protected readonly services = SERVICES;
   protected readonly year = new Date().getFullYear();
 }

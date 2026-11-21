@@ -17,6 +17,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'online', renderMode: RenderMode.Prerender },
   { path: 'blog', renderMode: RenderMode.Prerender },
   { path: 'contact', renderMode: RenderMode.Prerender },
+  { path: 'privacy', renderMode: RenderMode.Prerender },
   { path: '404', renderMode: RenderMode.Prerender },
   // Unknown URLs: Cloudflare serves the prerendered 404.html (see scripts/postbuild.mjs).
   { path: '**', renderMode: RenderMode.Client },
