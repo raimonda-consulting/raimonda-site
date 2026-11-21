@@ -48,7 +48,9 @@ import { RuDatePipe } from '../shared/ru-date.pipe';
     h2 a { text-decoration: none; }
     h2 a:hover { color: var(--primary); }
     .body p { color: var(--muted-foreground); }
-    .more { display: inline-flex; gap: .4rem; align-items: center; color: var(--primary); font-weight: 600; text-decoration: none; --icon-size: 1rem; }
+    /* Padding + equal negative margin: a ~44px tap area with no change in layout. */
+    .more { display: inline-flex; gap: .4rem; align-items: center; color: var(--primary); font-weight: 600; text-decoration: none; --icon-size: 1rem;
+      padding-block: .6rem; margin-block: -.6rem; }
     @media (max-width: 1024px) {
       .post { grid-template-columns: 18rem 1fr; gap: 2rem; }
       .body { padding: 1.5rem 1.5rem 1.5rem 0; }

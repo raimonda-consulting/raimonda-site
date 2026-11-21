@@ -43,8 +43,9 @@ import { NotFound } from './not-found';
   styles: `
     /* Wide column for large screens; the larger body text below keeps the line length readable. */
     .narrow { max-width: 64rem; }
+    /* Padding + equal negative margin: a ~44px tap area with no change in layout. */
     .back { display: inline-flex; gap: .4rem; align-items: center; color: var(--muted-foreground); text-decoration: none;
-      font-size: .9rem; margin-bottom: 2rem; --icon-size: 1rem; }
+      font-size: .9rem; --icon-size: 1rem; padding-block: .7rem; margin-block: -.7rem calc(2rem - .7rem); }
     .back:hover { color: var(--primary); }
     time { display: block; font-size: .8rem; color: var(--primary); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .5rem; }
     h1 { font-size: clamp(2rem, 4.5vw, 3rem); }

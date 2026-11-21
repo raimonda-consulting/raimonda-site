@@ -41,6 +41,7 @@ import { Icon } from '../shared/icon';
     .brand {
       font-family: var(--font-serif); font-size: 1.6rem; font-weight: 600;
       text-decoration: none; white-space: nowrap; margin-right: auto;
+      padding-block: .25rem; /* 44px+ tap area; the header bar centers it, so nothing moves */
     }
     .nav { display: flex; gap: 2rem; }
     .nav a:not(.btn) {
@@ -54,7 +55,7 @@ import { Icon } from '../shared/icon';
     }
     .cta-mobile, .burger { display: none; }
     .burger {
-      background: none; border: 0; padding: .5rem; cursor: pointer; color: var(--foreground);
+      background: none; border: 0; padding: .625rem; margin-right: -.125rem; cursor: pointer; color: var(--foreground); /* 44px tap area */
       --icon-size: 1.5rem;
     }
     @media (max-width: 1024px) {

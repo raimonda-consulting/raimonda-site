@@ -44,9 +44,16 @@ import { Icon } from '../shared/icon';
     .tagline { font-family: var(--font-serif); font-style: italic; font-size: 1.15rem; }
     .addr { display: flex; gap: .6rem; color: var(--muted-foreground); --icon-size: 1.1rem; }
     .addr app-icon { color: var(--primary); padding-top: .2rem; }
-    .book { display: inline-flex; align-items: center; gap: .4rem; color: var(--primary); font-weight: 600; --icon-size: 1rem; }
+    /* Padding + equal negative margin: a ~44px tap area with no change in layout. */
+    .book { display: inline-flex; align-items: center; gap: .4rem; color: var(--primary); font-weight: 600; --icon-size: 1rem;
+      padding-block: .6rem; margin-block: -.6rem; }
     .bottom { border-top: 1px solid var(--border); margin-top: 3rem; padding-block: 1.5rem; font-size: .85rem; color: var(--muted-foreground); text-align: center; }
-    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; gap: 2rem; } }
+    @media (max-width: 768px) {
+      .grid { grid-template-columns: 1fr; gap: 2rem; }
+      /* Touch: each menu link gets a 44px tall row (was 20px text + 8px gap), so taps can't land between or on the wrong one. */
+      ul { gap: 0; margin-block: -.75rem; }
+      ul a { display: inline-block; padding-block: .75rem; }
+    }
   `,
 })
 export class Footer {
