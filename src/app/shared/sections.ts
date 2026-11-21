@@ -1,13 +1,17 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { BookingForm } from '../booking/booking-form';
+import { RouterLink } from '@angular/router';
+import { BookingLink } from '../booking/booking-dialog';
 import { STEPS } from '../content/services';
 import { SITE } from '../content/site.config';
 import { Icon } from './icon';
 
-/** "Записаться на консультацию" block with the 2-step form. Anchor: #booking */
+/**
+ * "Записаться на консультацию" invitation with a button that opens the booking popup (the form itself
+ * lives only in the popup, so it is the same everywhere). Anchor: #booking
+ */
 @Component({
   selector: 'app-booking-section',
-  imports: [BookingForm, Icon],
+  imports: [BookingLink, RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section booking" id="booking">
@@ -15,14 +19,16 @@ import { Icon } from './icon';
         <h2>Записаться на консультацию</h2>
         <p class="muted">Оставьте заявку — я свяжусь с вами лично для подтверждения встречи</p>
         <p class="pill"><app-icon name="wallet" /> Стоимость первой встречи — {{ price }} евро</p>
-        <app-booking-form />
+        <a routerLink="/consultations" fragment="booking" appBooking="consultations" class="btn btn-primary">
+          Записаться на консультацию <app-icon name="arrow" />
+        </a>
       </div>
     </section>
   `,
   styles: `
     .booking { background: radial-gradient(circle at 85% 20%, var(--secondary), transparent 40%), #fff; scroll-margin-top: 5rem; }
     .center { text-align: center; }
-    .pill { margin: 1.25rem 0 2rem; }
+    .pill { margin: 1.25rem 0 1.75rem; }
   `,
 })
 export class BookingSection {

@@ -3,7 +3,7 @@ import {
   ChangeDetectionStrategy, Component, Directive, ElementRef, Injectable, PLATFORM_ID, effect, inject, input, signal,
   viewChild,
 } from '@angular/core';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { SITE } from '../content/site.config';
 import { AnalyticsService } from '../core/analytics.service';
@@ -128,8 +128,16 @@ export class BookingDialog {
         el.close();
       }
     });
+    const router = inject(Router);
     // A link inside the popup (e.g. the privacy policy) navigates away: close it.
-    inject(Router).events.pipe(filter((e) => e instanceof NavigationStart)).subscribe(() => this.dialog.close());
+    router.events.pipe(filter((e) => e instanceof NavigationStart)).subscribe(() => this.dialog.close());
+    // Arriving at any page with #booking (old /contact#booking links, "open in new tab", shared links) opens
+    // the popup: the form lives only here. In-page "Записаться" clicks don't navigate (BookingLink), so no double.
+    if (isBrowser) {
+      router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
+        if (router.parseUrl(e.urlAfterRedirects).fragment === 'booking') this.dialog.open('url');
+      });
+    }
   }
 
   /** Esc key or dialog.close(): keep the service in sync, and reset after a finished booking. */
