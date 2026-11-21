@@ -1,16 +1,17 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, PLATFORM_ID, inject, signal, viewChild,
+  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, PLATFORM_ID, inject, output, signal, viewChild,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import {
   BookingRequest, BookingResponse, MSG, PRICE_EUR, TIMEZONE,
-  todayIn, validateEmail, validateName, validatePhone, validatePreferredAt, zonedToIso,
+  validateEmail, validateName, validatePhone, validatePreferredAt, zonedToIso,
 } from '../../../shared/booking';
 import { RouterLink } from '@angular/router';
 import { SITE } from '../content/site.config';
 import { AnalyticsService } from '../core/analytics.service';
 import { Icon } from '../shared/icon';
+import { SlotPicker } from './slot-picker';
 
 declare global {
   interface Window {
@@ -31,7 +32,7 @@ const uuid = () =>
 
 @Component({
   selector: 'app-booking-form',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, SlotPicker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './booking-form.html',
   styleUrl: './booking-form.scss',
@@ -40,15 +41,29 @@ export class BookingForm {
   private readonly fb = inject(FormBuilder);
   private readonly analytics = inject(AnalyticsService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly doc = inject(DOCUMENT);
+
+  /**
+   * Bookings are sent only on the production domain (SITE.productionHosts). On localhost, staging and
+   * *.pages.dev the form validates as usual but shows a "development version" notice instead of sending,
+   * so test visits never reach the consultant. Testing real sending off-domain on purpose:
+   * run localStorage.setItem('booking-live', '1') in the browser console (removeItem to undo).
+   */
+  private readonly live = this.isBrowser && (
+    (SITE.productionHosts as readonly string[]).includes(this.doc.location.hostname) || this.forcedLive());
+  protected readonly demo = signal(false);
+  protected readonly mainSiteUrl = SITE.siteUrl;
 
   protected readonly price = PRICE_EUR;
   protected readonly msg = MSG;
-  protected readonly minDate = todayIn();
   protected readonly step = signal<1 | 2>(1);
   protected readonly submitting = signal(false);
   protected readonly done = signal<{ date: string; time: string } | null>(null);
   protected readonly submitError = signal('');
   protected readonly turnstileEnabled = !!SITE.turnstileSiteKey;
+
+  /** Emitted once the server accepted the booking (the popup uses it to start fresh next time). */
+  readonly completed = output<void>();
 
   private readonly requestId = uuid();
   private turnstileToken = '';
@@ -93,11 +108,22 @@ export class BookingForm {
     this.step.set(1);
   }
 
+  /** From the day/time picker. Marked touched so a stale "choose a future time" error updates at once. */
+  protected pickSlot(s: { date: string; time: string }): void {
+    this.schedule.patchValue(s);
+    this.schedule.controls.date.markAsTouched();
+    this.schedule.controls.time.markAsTouched();
+  }
+
   protected async submit(): Promise<void> {
     this.schedule.markAllAsTouched();
     if (this.schedule.invalid || this.submitting()) return;
     if (this.turnstileEnabled && !this.turnstileToken) {
       this.submitError.set('Подтвердите, что вы не робот.');
+      return;
+    }
+    if (!this.live) {
+      this.demo.set(true); // development copy of the site: nothing is sent
       return;
     }
 
@@ -134,11 +160,16 @@ export class BookingForm {
       }
       this.done.set({ date: this.formatDate(s.date), time: s.time });
       this.analytics.bookingSubmitted();
+      this.completed.emit();
     } catch {
       this.submitError.set('Не удалось отправить заявку. Проверьте подключение и попробуйте ещё раз.');
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  private forcedLive(): boolean {
+    try { return this.doc.defaultView?.localStorage.getItem('booking-live') === '1'; } catch { return false; }
   }
 
   private formatDate(iso: string): string {

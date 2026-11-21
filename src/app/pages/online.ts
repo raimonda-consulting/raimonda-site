@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../core/seo.service';
 import { Icon } from '../shared/icon';
+import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-online',
-  imports: [RouterLink, Icon],
+  imports: [BookingLink, RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section online">
@@ -25,7 +26,7 @@ import { Icon } from '../shared/icon';
             <p class="num">60 <span>минут</span></p>
           </div>
         </div>
-        <a routerLink="/contact" fragment="booking" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
+        <a routerLink="/contact" fragment="booking" appBooking="online" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
       </div>
     </section>
   `,

@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SITE } from '../content/site.config';
+import { ConsentService } from '../core/consent.service';
 import { SeoService } from '../core/seo.service';
+import { BookingLink } from '../booking/booking-dialog';
 
 /**
  * DRAFT privacy policy. It describes what the site actually does (booking form fields, Firestore in
@@ -13,7 +15,7 @@ const DRAFT = true;
 
 @Component({
   selector: 'app-privacy',
-  imports: [RouterLink],
+  imports: [BookingLink, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="section">
@@ -74,9 +76,15 @@ const DRAFT = true;
 
         <h2>6. Файлы cookie и аналитика</h2>
         <p>
-          На сайте используется Google Tag Manager с Google Analytics и Google Ads, чтобы понимать, как посетители
-          пользуются сайтом, и оценивать эффективность рекламы. Эти сервисы могут сохранять файлы cookie в вашем браузере.
-          Вы можете отключить или удалить cookie в настройках браузера.
+          Сайт может использовать Google Analytics (посещаемость сайта) и Google Ads (оценка и показ рекламы)
+          через Google Tag Manager. Они загружаются <strong>только с вашего согласия</strong>, которое вы даёте
+          в окне о файлах cookie; без согласия сайт не передаёт в Google никаких данных. С согласия эти сервисы
+          сохраняют в браузере cookie (например, _ga, _gcl_au) сроком до 2 лет.
+        </p>
+        <p>
+          Ваш выбор хранится в браузере 12 месяцев. Изменить или отозвать согласие можно в любой момент —
+          <button type="button" class="link" (click)="consent.open()">настройки cookie</button>
+          (ссылка также есть внизу каждой страницы). При отзыве согласия ранее сохранённые cookie Google удаляются.
         </p>
 
         <h2>7. Ваши права</h2>
@@ -86,7 +94,7 @@ const DRAFT = true;
           обратиться в Национальный центр по защите персональных данных Республики Молдова.
         </p>
 
-        <p class="back"><a routerLink="/contact" fragment="booking">Вернуться к записи на консультацию</a></p>
+        <p class="back"><a routerLink="/contact" fragment="booking" appBooking="privacy">Вернуться к записи на консультацию</a></p>
       </div>
     </article>
   `,
@@ -100,6 +108,7 @@ const DRAFT = true;
     li::marker { color: var(--primary); }
     .muted { color: var(--muted-foreground); }
     .draft { background: #fff4d6; border: 1px solid #e8c766; border-radius: .75rem; padding: .85rem 1.1rem; color: #6b5200; font-weight: 500; }
+    .link { background: none; border: 0; padding: 0; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; }
     .back { margin-top: 2.5rem; }
     .back a { color: var(--primary); display: inline-block; padding-block: .75rem; margin-block: -.75rem; /* 44px tap area */ }
   `,
@@ -107,6 +116,7 @@ const DRAFT = true;
 export class Privacy {
   protected readonly site = SITE;
   protected readonly draft = DRAFT;
+  protected readonly consent = inject(ConsentService);
 
   constructor() {
     inject(SeoService).set({

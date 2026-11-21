@@ -196,3 +196,6 @@ a { color: inherit; }
   html { scroll-behavior: auto; }
   * { transition: none !important; animation: none !important; }
 }
+
+/* Band with a single "Записаться" button between page sections (home, about). */
+.cta-band { background: #f8f8f6; text-align: center; padding: 3rem 1rem; }

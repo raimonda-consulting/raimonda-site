@@ -1,4 +1,17 @@
-@if (done(); as d) {
+@if (demo()) {
+  <!-- Development copy of the site (localhost, staging, *.pages.dev): the booking was NOT sent. -->
+  <div class="success demo" role="status">
+    <app-icon name="message" class="success-icon" />
+    <h3>Это тестовая версия сайта</h3>
+    <p>
+      Ваша заявка <strong>не была отправлена</strong>: эта копия сайта используется только для разработки
+      и проверки изменений.
+    </p>
+    <p>Чтобы записаться на консультацию, пожалуйста, воспользуйтесь основным сайтом:</p>
+    <a class="btn btn-primary" [href]="mainSiteUrl">Перейти на основной сайт <app-icon name="arrow" /></a>
+    <p class="muted apology">Приносим извинения за неудобства и путаницу.</p>
+  </div>
+} @else if (done(); as d) {
   <div class="success" role="status">
     <app-icon name="check" class="success-icon" />
     <h3>Заявка принята</h3>
@@ -42,16 +55,8 @@
       </form>
     } @else {
       <form [formGroup]="schedule" (ngSubmit)="submit()" novalidate>
-        <div class="row">
-          <div class="field">
-            <label for="bf-date">Желаемая дата</label>
-            <input id="bf-date" type="date" formControlName="date" [min]="minDate">
-          </div>
-          <div class="field">
-            <label for="bf-time">Желаемое время</label>
-            <input id="bf-time" type="time" formControlName="time" step="900">
-          </div>
-        </div>
+        <app-slot-picker [date]="schedule.controls.date.value" [time]="schedule.controls.time.value"
+                         (picked)="pickSlot($event)" />
         <small class="hint">Время по Кишинёву. Дата и время будут подтверждены лично.</small>
         @if ((schedule.controls.date.touched || schedule.controls.time.touched) && schedule.errors?.['when']) {
           <small class="error">{{ msg.futureDate }}</small>

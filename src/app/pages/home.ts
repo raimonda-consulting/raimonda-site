@@ -3,11 +3,12 @@ import { RouterLink } from '@angular/router';
 import { FOCUS_AREAS, WHEN_TO_COME } from '../content/services';
 import { LOCAL_BUSINESS_LD, SeoService } from '../core/seo.service';
 import { Icon } from '../shared/icon';
-import { BookingSection, ConsultationInfo, Separator } from '../shared/sections';
+import { ConsultationInfo, Separator } from '../shared/sections';
+import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, Icon, BookingSection, ConsultationInfo, Separator],
+  imports: [BookingLink, RouterLink, Icon, ConsultationInfo, Separator],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="hero">
@@ -17,7 +18,7 @@ import { BookingSection, ConsultationInfo, Separator } from '../shared/sections'
         <p class="lead">Консультации по вопросам отношений, кризисным ситуациям и важных жизненных решений.</p>
         <p class="lead">Более 30 лет опыта работы с людьми.</p>
         <p class="badge"><app-icon name="pin" /> Кишинев очно / Онлайн консультации</p>
-        <div><a routerLink="/" fragment="booking" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a></div>
+        <div><a routerLink="/contact" fragment="booking" appBooking="hero" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a></div>
       </div>
     </section>
 
@@ -59,12 +60,11 @@ import { BookingSection, ConsultationInfo, Separator } from '../shared/sections'
     </section>
 
     <div class="cta-band">
-      <a routerLink="/" fragment="booking" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
+      <a routerLink="/contact" fragment="booking" appBooking="home-band" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
     </div>
 
     <app-consultation-info />
     <app-separator image="/images/separator-light.jpg" />
-    <app-booking-section />
   `,
   styles: `
     .hero { position: relative; min-height: min(88vh, 46rem); display: grid; place-items: center; overflow: hidden; text-align: center; }
@@ -95,7 +95,6 @@ import { BookingSection, ConsultationInfo, Separator } from '../shared/sections'
     .when-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; max-width: 50rem; margin-inline: auto; }
     .when-grid .card { display: grid; gap: 1rem; align-content: start; min-height: 9rem; }
     .when-grid p { margin: 0; font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
-    .cta-band { background: #f8f8f6; text-align: center; padding: 3rem 1rem; }
 
     @media (max-width: 768px) {
       .intro { grid-template-columns: 1fr; gap: 3rem; }

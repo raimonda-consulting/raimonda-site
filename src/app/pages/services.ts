@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { SERVICES } from '../content/services';
 import { SeoService } from '../core/seo.service';
 import { Icon } from '../shared/icon';
+import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-services',
-  imports: [RouterLink, Icon],
+  imports: [BookingLink, RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section">
@@ -27,7 +28,7 @@ import { Icon } from '../shared/icon';
           }
         </div>
         <div class="cta">
-          <a routerLink="/contact" fragment="booking" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
+          <a routerLink="/contact" fragment="booking" appBooking="services" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
         </div>
       </div>
     </section>

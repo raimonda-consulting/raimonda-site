@@ -1,25 +1,28 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, PLATFORM_ID, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
+import { BookingDialogService, BookingLink } from '../booking/booking-dialog';
+import { ConsentService } from '../core/consent.service';
 import { Icon } from '../shared/icon';
 
 /**
  * Floating "Записаться" button for phones and tablets (<= 1024px), where the header's booking button is
  * folded into the burger menu. Desktop already has it in the sticky header, so this is hidden there.
  *
- * - Pages with the booking section (#booking) scroll to it in place; other pages open /contact#booking.
- * - Hidden while the booking section is on screen, so it never covers the form it points to.
+ * - Opens the booking popup (BookingLink); without JavaScript it links to /contact#booking.
+ * - Hidden while the contact page's own form (#booking) is on screen, while the popup is open, and
+ *   while the cookie banner occupies the bottom of the screen.
  */
 @Component({
   selector: 'app-sticky-cta',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, BookingLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="btn btn-primary sticky-cta" [class.hidden]="hidden()"
-       [routerLink]="hasForm() ? [] : '/contact'" fragment="booking"
-       [attr.aria-hidden]="hidden()" [attr.tabindex]="hidden() ? -1 : null">
+    <a class="btn btn-primary sticky-cta" [class.hidden]="isHidden()"
+       routerLink="/contact" fragment="booking" appBooking="sticky"
+       [attr.aria-hidden]="isHidden()" [attr.tabindex]="isHidden() ? -1 : null">
       Записаться <app-icon name="arrow" />
     </a>
   `,
@@ -38,8 +41,11 @@ import { Icon } from '../shared/icon';
   `,
 })
 export class StickyCta {
-  protected readonly hasForm = signal(false);
   protected readonly hidden = signal(false);
+  private readonly consent = inject(ConsentService);
+  /** Also out of the way while the cookie banner occupies the bottom of the screen. */
+  private readonly booking = inject(BookingDialogService);
+  protected readonly isHidden = computed(() => this.hidden() || this.consent.bannerOpen() || this.booking.isOpen());
 
   private readonly doc = inject(DOCUMENT);
   private observer?: IntersectionObserver;
@@ -59,7 +65,6 @@ export class StickyCta {
   private watchBookingSection(): void {
     this.observer?.disconnect();
     const section = this.doc.getElementById('booking');
-    this.hasForm.set(!!section);
     this.hidden.set(false);
     if (!section || typeof IntersectionObserver === 'undefined') return;
     // Hidden as soon as any part of the booking section is visible.

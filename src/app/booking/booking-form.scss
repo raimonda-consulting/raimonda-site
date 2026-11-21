@@ -55,6 +55,12 @@ input[type='text'], input[type='email'], input[type='tel'], input[type='date'], 
   h3 { font-size: 2rem; margin-top: 1rem; }
 }
 .success-icon { color: var(--primary); --icon-size: 3rem; }
+.demo {
+  h3 { font-size: 1.75rem; }
+  p { margin: 0 0 .75rem; line-height: 1.6; }
+  .btn { margin: .5rem 0 1rem; }
+  .apology { font-size: .9rem; margin: 0; }
+}
 
 @media (max-width: 480px) {
   .form-card { padding: 1.5rem 1.25rem; }

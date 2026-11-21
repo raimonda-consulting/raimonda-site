@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NAV, SITE } from '../content/site.config';
 import { Icon } from '../shared/icon';
+import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-header',
-  imports: [RouterLink, RouterLinkActive, Icon],
+  imports: [BookingLink, RouterLink, RouterLinkActive, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="header">
@@ -18,10 +19,13 @@ import { Icon } from '../shared/icon';
                [routerLinkActiveOptions]="{ exact: item.path === '/' }"
                (click)="open.set(false)">{{ item.label }}</a>
           }
-          <a routerLink="/contact" fragment="booking" class="btn btn-primary cta-mobile" (click)="open.set(false)">Записаться</a>
+          <a routerLink="/contact" fragment="booking" appBooking="menu" class="btn btn-primary cta-mobile" (click)="open.set(false)">Записаться</a>
         </nav>
 
-        <a routerLink="/contact" fragment="booking" class="btn btn-primary cta">Записаться</a>
+        <div class="cta-group">
+          <span class="cta-note"><strong>{{ site.priceEur }} €</strong><br>{{ site.responseTime }}</span>
+          <a routerLink="/contact" fragment="booking" appBooking="header" class="btn btn-primary cta">Записаться</a>
+        </div>
 
         <button type="button" class="burger" (click)="open.set(!open())"
                 [attr.aria-expanded]="open()" aria-label="Меню">
@@ -45,7 +49,7 @@ import { Icon } from '../shared/icon';
     }
     .nav { display: flex; gap: 2rem; }
     .nav a:not(.btn) {
-      position: relative; text-decoration: none; font-size: 0.95rem; font-weight: 500;
+      position: relative; text-decoration: none; font-size: 0.95rem; font-weight: 500; white-space: nowrap;
       color: hsl(220 15% 30%); padding-block: 0.4rem; transition: color .2s;
     }
     .nav a:not(.btn):hover, .nav a.active { color: var(--primary); }
@@ -53,13 +57,19 @@ import { Icon } from '../shared/icon';
       content: ''; position: absolute; left: 0; right: 0; bottom: -2px;
       height: 2px; border-radius: 2px; background: var(--primary);
     }
+    /* Price + response time right next to the button: answers "how much / how fast" before the click. */
+    .cta-group { display: flex; align-items: center; gap: .9rem; }
+    .cta-note { font-size: .78rem; line-height: 1.35; color: var(--muted-foreground); white-space: nowrap; text-align: right; }
+    .cta-note strong { color: var(--foreground); font-weight: 600; }
+    /* Between the burger breakpoint and ~1280px the bar has no room for the note; the button matters more. */
+    @media (max-width: 1280px) { .cta-note { display: none; } }
     .cta-mobile, .burger { display: none; }
     .burger {
       background: none; border: 0; padding: .625rem; margin-right: -.125rem; cursor: pointer; color: var(--foreground); /* 44px tap area */
       --icon-size: 1.5rem;
     }
     @media (max-width: 1024px) {
-      .cta { display: none; }
+      .cta-group { display: none; }
       .burger { display: inline-flex; }
       .nav {
         position: absolute; top: 4.5rem; left: 0; right: 0;

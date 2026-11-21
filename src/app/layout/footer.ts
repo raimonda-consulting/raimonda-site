@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ConsentService } from '../core/consent.service';
 import { RouterLink } from '@angular/router';
 import { SERVICES } from '../content/services';
 import { SITE } from '../content/site.config';
 import { Icon } from '../shared/icon';
+import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-footer',
-  imports: [RouterLink, Icon],
+  imports: [BookingLink, RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="footer">
@@ -30,12 +32,13 @@ import { Icon } from '../shared/icon';
         <div>
           <h4>Контакты</h4>
           <p class="addr"><app-icon name="pin" /> <span>{{ site.address.street }}<br>{{ site.address.city }}</span></p>
-          <a routerLink="/contact" fragment="booking" class="book">Записаться на консультацию <app-icon name="arrow" /></a>
+          <a routerLink="/contact" fragment="booking" appBooking="footer" class="book">Записаться на консультацию <app-icon name="arrow" /></a>
         </div>
       </div>
       <div class="container bottom">
         <span>© {{ year }} {{ site.name }}. Все права защищены.</span>
         <a routerLink="/privacy">Политика конфиденциальности</a>
+        <button type="button" class="cookie-settings" (click)="consent.open()">Настройки cookie</button>
       </div>
     </footer>
   `,
@@ -55,7 +58,9 @@ import { Icon } from '../shared/icon';
       padding-block: .6rem; margin-block: -.6rem; }
     .bottom { border-top: 1px solid var(--border); margin-top: 3rem; padding-block: 1.5rem; font-size: .85rem; color: var(--muted-foreground);
       display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1.5rem; row-gap: .25rem; text-align: center; }
-    .bottom a { text-decoration: underline; text-underline-offset: 3px; padding-block: .75rem; margin-block: -.75rem; /* 44px tap area */ }
+    .bottom a, .cookie-settings { text-decoration: underline; text-underline-offset: 3px; padding-block: .75rem; margin-block: -.75rem; /* 44px tap area */ }
+    .cookie-settings { background: none; border: 0; padding-inline: 0; font: inherit; color: inherit; cursor: pointer; }
+    .cookie-settings:hover, .bottom a:hover { color: var(--primary); }
     /* Room for the floating "Записаться" button (sticky-cta.ts) so it never covers the last line. */
     @media (max-width: 1024px) { .bottom { padding-bottom: 5.5rem; } }
     @media (max-width: 768px) {
@@ -69,5 +74,6 @@ import { Icon } from '../shared/icon';
 export class Footer {
   protected readonly site = SITE;
   protected readonly services = SERVICES;
+  protected readonly consent = inject(ConsentService);
   protected readonly year = new Date().getFullYear();
 }
