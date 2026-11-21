@@ -1,13 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { SERVICES } from '../content/services';
 import { SeoService } from '../core/seo.service';
-import { Icon } from '../shared/icon';
-import { BookingLink } from '../booking/booking-dialog';
 
 @Component({
   selector: 'app-services',
-  imports: [BookingLink, RouterLink, Icon],
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section">
@@ -27,9 +24,6 @@ import { BookingLink } from '../booking/booking-dialog';
             </article>
           }
         </div>
-        <div class="cta">
-          <a routerLink="/contact" fragment="booking" appBooking="services" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
-        </div>
       </div>
     </section>
   `,
@@ -43,7 +37,6 @@ import { BookingLink } from '../booking/booking-dialog';
     .body { padding: 1.5rem; }
     .body h3 { font-size: 1.4rem; }
     .body p { color: var(--muted-foreground); margin: 0; font-size: .95rem; }
-    .cta { text-align: center; margin-top: 3rem; }
     @media (max-width: 960px) { .grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
   `,

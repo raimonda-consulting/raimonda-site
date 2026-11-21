@@ -15,7 +15,7 @@ import { BookingLink } from '../booking/booking-dialog';
       <div class="container main">
         <p class="brand">{{ site.name }}</p>
         <p class="tagline">Помогаю найти внутреннюю опору</p>
-        <a routerLink="/contact" fragment="booking" appBooking="footer" class="btn btn-outline book">
+        <a routerLink="/consultations" fragment="booking" appBooking="footer" class="btn btn-outline book">
           Записаться на консультацию <app-icon name="arrow" />
         </a>
         <!-- Topic links (not a copy of the sticky header menu): help visitors and give search engines

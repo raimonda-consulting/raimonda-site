@@ -27,10 +27,10 @@ export class BookingDialogService {
 
 /**
  * Makes a "Записаться" link open the booking popup instead of navigating.
- * The link keeps its href (/contact#booking), so ctrl/cmd/middle-click, "open in new tab" and browsers
+ * The link keeps its href (/consultations#booking), so ctrl/cmd/middle-click, "open in new tab" and browsers
  * without JavaScript still reach the booking form on the contact page.
  *
- *   <a routerLink="/contact" fragment="booking" appBooking="hero">Записаться</a>
+ *   <a routerLink="/consultations" fragment="booking" appBooking="hero">Записаться</a>
  */
 @Directive({
   selector: 'a[appBooking]',

@@ -11,7 +11,7 @@ import { Icon } from '../shared/icon';
  * Floating "Записаться" button for phones and tablets (<= 1024px), where the header's booking button is
  * folded into the burger menu. Desktop already has it in the sticky header, so this is hidden there.
  *
- * - Opens the booking popup (BookingLink); without JavaScript it links to /contact#booking.
+ * - Opens the booking popup (BookingLink); without JavaScript it links to /consultations#booking.
  * - Hidden while the contact page's own form (#booking) is on screen, while the popup is open, and
  *   while the cookie banner occupies the bottom of the screen.
  */
@@ -21,7 +21,7 @@ import { Icon } from '../shared/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="btn btn-primary sticky-cta" [class.hidden]="isHidden()"
-       routerLink="/contact" fragment="booking" appBooking="sticky"
+       routerLink="/consultations" fragment="booking" appBooking="sticky"
        [attr.aria-hidden]="isHidden()" [attr.tabindex]="isHidden() ? -1 : null">
       Записаться <app-icon name="arrow" />
     </a>

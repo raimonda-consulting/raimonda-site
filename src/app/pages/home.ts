@@ -18,7 +18,7 @@ import { BookingLink } from '../booking/booking-dialog';
         <p class="lead">Консультации по вопросам отношений, кризисным ситуациям и важных жизненных решений.</p>
         <p class="lead">Более 30 лет опыта работы с людьми.</p>
         <p class="badge"><app-icon name="pin" /> Кишинев очно / Онлайн консультации</p>
-        <div><a routerLink="/contact" fragment="booking" appBooking="hero" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a></div>
+        <div><a routerLink="/consultations" fragment="booking" appBooking="hero" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a></div>
       </div>
     </section>
 
@@ -60,7 +60,7 @@ import { BookingLink } from '../booking/booking-dialog';
     </section>
 
     <div class="cta-band">
-      <a routerLink="/contact" fragment="booking" appBooking="home-band" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
+      <a routerLink="/consultations" fragment="booking" appBooking="home-band" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
     </div>
 
     <app-consultation-info />

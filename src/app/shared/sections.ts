@@ -47,23 +47,25 @@ export class BookingSection {
             </li>
           }
         </ol>
-        <div class="facts">
-          <div class="card fact" style="background: var(--tint-sky)">
-            <span class="icon-badge"><app-icon name="pin" /></span>
-            <h3>Формат</h3>
-            <p>Очно в Кишиневе<br>Онлайн консультации</p>
+        @if (facts()) {
+          <div class="facts">
+            <div class="card fact" style="background: var(--tint-sky)">
+              <span class="icon-badge"><app-icon name="pin" /></span>
+              <h3>Формат</h3>
+              <p>Очно в Кишиневе<br>Онлайн консультации</p>
+            </div>
+            <div class="card fact" style="background: var(--tint-butter)">
+              <span class="icon-badge"><app-icon name="wallet" /></span>
+              <h3>Стоимость</h3>
+              <p class="strong">первая встреча — {{ price }} евро</p>
+            </div>
+            <div class="card fact" style="background: var(--tint-lilac)">
+              <span class="icon-badge"><app-icon name="clock" /></span>
+              <h3>Длительность</h3>
+              <p>Примерно 60 минут</p>
+            </div>
           </div>
-          <div class="card fact" style="background: var(--tint-butter)">
-            <span class="icon-badge"><app-icon name="wallet" /></span>
-            <h3>Стоимость</h3>
-            <p class="strong">первая встреча — {{ price }} евро</p>
-          </div>
-          <div class="card fact" style="background: var(--tint-lilac)">
-            <span class="icon-badge"><app-icon name="clock" /></span>
-            <h3>Длительность</h3>
-            <p>Примерно 60 минут</p>
-          </div>
-        </div>
+        }
       </div>
     </section>
   `,
@@ -90,6 +92,8 @@ export class BookingSection {
   `,
 })
 export class ConsultationInfo {
+  /** Show the format / price / duration cards (off where the page already shows them). */
+  readonly facts = input(true);
   protected readonly steps = STEPS;
   protected readonly price = SITE.priceEur;
 }

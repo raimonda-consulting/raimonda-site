@@ -19,12 +19,12 @@ import { BookingLink } from '../booking/booking-dialog';
                [routerLinkActiveOptions]="{ exact: item.path === '/' }"
                (click)="open.set(false)">{{ item.label }}</a>
           }
-          <a routerLink="/contact" fragment="booking" appBooking="menu" class="btn btn-primary cta-mobile" (click)="open.set(false)">Записаться</a>
+          <a routerLink="/consultations" fragment="booking" appBooking="menu" class="btn btn-primary cta-mobile" (click)="open.set(false)">Записаться</a>
         </nav>
 
         <div class="cta-group">
           <span class="cta-note"><strong>{{ site.priceEur }} €</strong><br>{{ site.responseTime }}</span>
-          <a routerLink="/contact" fragment="booking" appBooking="header" class="btn btn-primary cta">Записаться</a>
+          <a routerLink="/consultations" fragment="booking" appBooking="header" class="btn btn-primary cta">Записаться</a>
         </div>
 
         <button type="button" class="burger" (click)="open.set(!open())"

@@ -57,7 +57,7 @@ export class SeoService {
   }
 }
 
-/** LocalBusiness structured data for the home/contact pages. */
+/** LocalBusiness structured data for the home and /consultations pages. */
 export const LOCAL_BUSINESS_LD = {
   '@context': 'https://schema.org',
   '@type': 'ProfessionalService',

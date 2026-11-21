@@ -1,0 +1,6 @@
+# Cloudflare Pages redirects. The Онлайн and Контакты pages were merged into /consultations.
+# The #booking fragment of old links is kept by the browser.
+/online       /consultations  301
+/online/      /consultations  301
+/contact      /consultations  301
+/contact/     /consultations  301

@@ -23,7 +23,7 @@ import { BookingLink } from '../booking/booking-dialog';
           <!-- Built from content/articles/<slug>.md at build time (trusted, our own content). -->
           <div class="content" [innerHTML]="a.html"></div>
           <div class="cta">
-            <a routerLink="/contact" fragment="booking" appBooking="article" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
+            <a routerLink="/consultations" fragment="booking" appBooking="article" class="btn btn-primary">Записаться на консультацию <app-icon name="arrow" /></a>
           </div>
           @if (others().length) {
             <aside class="others">

@@ -94,7 +94,7 @@ const DRAFT = true;
           обратиться в Национальный центр по защите персональных данных Республики Молдова.
         </p>
 
-        <p class="back"><a routerLink="/contact" fragment="booking" appBooking="privacy">Вернуться к записи на консультацию</a></p>
+        <p class="back"><a routerLink="/consultations" fragment="booking" appBooking="privacy">Вернуться к записи на консультацию</a></p>
       </div>
     </article>
   `,

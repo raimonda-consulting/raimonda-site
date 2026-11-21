@@ -60,7 +60,6 @@ export const NAV = [
   { path: '/', label: 'Главная' },
   { path: '/about', label: 'Обо мне' },
   { path: '/services', label: 'Направления' },
-  { path: '/online', label: 'Онлайн' },
   { path: '/blog', label: 'Статьи' },
-  { path: '/contact', label: 'Контакты' },
+  { path: '/consultations', label: 'Консультации' },
 ] as const;
